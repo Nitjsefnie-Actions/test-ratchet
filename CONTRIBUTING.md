@@ -67,6 +67,10 @@ The size records (`.github/size-baseline.json`) and the comment-share records
 commits any changed entry itself, or leaves it to the next push's run when
 main has moved past the push it measured; a pull request need not carry them.
 
+The [pr-gate workflow](.github/workflows/pr-gate.yml) carries the pr-gate
+README consumer block's code verbatim but shortens its comments, because the
+comment-share record caps that file and a verbatim block would exceed it.
+
 ## A head must carry main's changes to what a required check reads
 
 The `require-ci-aggregate` ruleset leaves

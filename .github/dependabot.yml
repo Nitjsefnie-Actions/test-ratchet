@@ -76,7 +76,7 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 5
     commit-message:
-      prefix: ci
+      prefix: build
       include: scope
     # @vitest/coverage-v8 peers its exact vitest, so the two bump together.
     groups:
