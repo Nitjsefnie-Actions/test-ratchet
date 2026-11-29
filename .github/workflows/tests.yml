@@ -175,8 +175,8 @@ jobs:
         run: |
           awk '/^ruff==/{f=1} f{print; if ($0 !~ /\\$/) exit}' .github/workflows/requirements.txt > "$RUNNER_TEMP/ruff.txt"
           awk '/^pylint==/{f=1} f' .github/workflows/requirements.txt > "$RUNNER_TEMP/checks.txt"
-          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/ruff.txt"
-          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/checks.txt"
+          .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/ruff.txt"
+          .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/checks.txt"
 
       - name: Lint the Python files
         # py_compile above refuses a file only for a SyntaxError: E9 and
@@ -243,7 +243,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install the vitest toolchain
-        run: npm ci --ignore-scripts
+        run: .github/scripts/retry.sh npm ci --ignore-scripts
 
       - uses: ./run # zizmor: ignore[self-repository]
         with:
