@@ -605,9 +605,10 @@ artifact:
 
 `runner: vitest` with `vitest` or `@vitest/coverage-v8` not resolvable from the
 repository exits 1 naming the package, and uploads no artifact. So does a
-`pytest` run whose `pip install` of the toolchain fails (an interpreter that is
-externally managed, or one the pinned wheels do not cover): the step ends with
-pip's own message before any test runs.
+`pytest` run whose `pip install` of the toolchain keeps failing (an interpreter
+that is externally managed, or one the pinned wheels do not cover): a failed
+install runs again after pauses doubling from 1 s, starting no try after 300 s,
+and the step then ends with pip's own message before any test runs.
 
 Something the run left that cannot be read (a V8 dump that is not valid, other
 than a Node one that is not JSON text, a coverage report or JUnit report that

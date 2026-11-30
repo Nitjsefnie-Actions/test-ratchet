@@ -311,6 +311,14 @@ class RunTest(Fixtures):
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
         self.assertEqual([path.name for path in self.artifact(result).iterdir()], ['manifest.json'])
 
+    def test_a_toolchain_install_that_fails_once_runs_again(self):
+        # `python -m pip` imports the repository's pip first: it deletes itself and fails once.
+        repo = self.project({'tests/test_x.py': b'def test_x():\n    pass\n',
+                             'pip/__init__.py': b"import shutil\nshutil.rmtree('pip')\nexit(1)\n"})
+        result = self.run_in(repo)
+        self.assertEqual((result.returncode, result.outputs['passed'], (repo / 'pip').exists()),
+                         (0, 'true', False), result.stdout + result.stderr)
+
     def test_only_the_shards_files_run_whatever_the_repository_adds(self):
         # A directory, a file and a node id in addopts; a conftest that would collect anything;
         # and a conftest beside them that fails to import.
