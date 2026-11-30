@@ -76,23 +76,15 @@ class NodeRunTest(Fixtures):
         self.assertEqual(cobertura.parse(self.artifact(result) / 'coverage-javascript.xml', '/'),
                          {'src/lib.mjs': hits['src/lib.mjs']})
 
-    def test_javascript_code_only_leaves_out_a_line_holding_only_a_comment(self):
-        repo = self.project({'src/c.mjs': b'// note\nexport const c = 1;\n', 'tests/c.test.mjs':
-                             b"import { test } from 'node:test';\nimport '../src/c.mjs';\n"
-                             b"test('c', () => {});\n"})
-        result = self.run_node(repo, javascript='src/**', **{'javascript-code-only': 'true'})
-        self.assertEqual(cobertura.parse(self.artifact(result) / 'coverage-javascript.xml', '/'),
-                         {'src/c.mjs': {2: 1}})
-
     def test_javascript_all_files_adds_a_matched_file_no_test_loaded(self):
         # Line 4's } lies in the untaken branch, its condition in the called f; no test loads
-        # src/never.js.
+        # src/never.js; code-only leaves out f.js's line 9, a comment.
         repo = self.project({'src/f.js': b'function f(x) {\n  if (x === 1) {\n    return 1;\n'
-                             b'  } else if (x === 2) {\n    return 2;\n  }\n  return 3;\n}\n'
+                             b'  } else if (x === 2) {\n    return 2;\n  }\n  return 3;\n}\n// f\n'
                              b'f(3);\n', 'src/never.js': b'// note\nmodule.exports = 1;\n',
                              'tests/f.test.mjs': b"import { test } from 'node:test';\n"
                              b"import '../src/f.js';\ntest('f', () => {});\n"})
-        lines = {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 1, 8: 1, 9: 1}
+        lines = {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 1, 8: 1, 10: 1}
         for name, inputs, expected in (
                 ('unset', {}, {'src/f.js': lines}),
                 ('set', {'javascript-all-files': 'true', 'javascript-any-character': 'true'},
