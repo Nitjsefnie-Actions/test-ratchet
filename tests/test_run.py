@@ -140,15 +140,16 @@ class Fixtures(unittest.TestCase):
         return make_repo(Path(tempfile.mkdtemp(dir=self.scratch)), files)
 
     def upload(self, values):
+        assert values.get('if-no-files-found') == 'error' and len(values) == 3, values
         target = self.scratch / 'uploads' / values['name']
         shutil.copytree(values['path'], target)
         self.uploads[values['name']] = target
 
-    def run_in(self, repo, interpreter='python3', tools=('node', 'bash'), **inputs):
+    def run_in(self, repo, interpreter='python3', tools=('node', 'bash'), upload=None, **inputs):
         inputs.setdefault('runner', 'pytest')
         inputs.setdefault('tests', 'tests/test_*.py')
         result = run_action('run', inputs, repo, interpreter, tools=tools,
-                            uses={'actions/upload-artifact': self.upload},
+                            uses={'actions/upload-artifact': upload or self.upload},
                             runner_env={'TMPDIR': str(self.scratch)})
         self.assertEqual(list(self.scratch.glob('test-ratchet-shell-*')), [])  # hook gone
         return result

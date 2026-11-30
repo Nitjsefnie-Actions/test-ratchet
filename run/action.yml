@@ -94,7 +94,16 @@ runs:
         fi
         "$TEST_RATCHET_PYTHON" -I "$GITHUB_ACTION_PATH/main.py"
     # The driver exits 0 whenever the tests ran, passing or failing, so this uploads both.
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    # The artifact client does not retry a timed-out request, so a failed upload runs once more.
+    - id: upload
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.run.outputs.name }}
+        path: ${{ steps.run.outputs.dir }}
+        if-no-files-found: error
+    - if: steps.upload.outcome == 'failure'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.run.outputs.name }}
         path: ${{ steps.run.outputs.dir }}
