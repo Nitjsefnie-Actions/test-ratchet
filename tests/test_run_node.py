@@ -1,4 +1,5 @@
 """The run sub-action for node:test, run through its action.yml on fixture projects."""
+import functools
 import json
 import os
 import subprocess
@@ -26,6 +27,11 @@ ODD = '<&"\t\n\r\x01>'  # every character XML escapes, and one it cannot hold
 
 def one(name):
     return f"import {{ test }} from 'node:test';\ntest({json.dumps(name)}, () => {{}});\n".encode()
+
+
+def flaky(fixtures, calls, failures, values):
+    calls.append(values)
+    return 1 if len(calls) <= failures else fixtures.upload(values)
 
 
 def cases(report):
@@ -119,6 +125,21 @@ class NodeRunTest(Fixtures):
                                  ['coverage-javascript.xml', 'junit.xml', 'manifest.json'])
                 self.assertEqual(cases(artifact / 'junit.xml'),
                                  [(f'tests/{file}.test.mjs', *case) for file, *case in expected])
+
+    def test_a_failed_upload_runs_once_more_and_a_second_failure_fails_the_action(self):
+        passing, failing = (self.project({'tests/x.mjs': js}) for js in (one('x'), b'throw 1;\n'))
+        for name, repo, failures, expected in (('a', passing, 0, (0, 1, 'true')),
+                                               ('b', passing, 1, (0, 2, 'true')),
+                                               ('c', failing, 1, (1, 2, 'false')),
+                                               ('d', passing, 2, (1, 2, 'true'))):
+            with self.subTest(name):
+                upload = functools.partial(flaky, self, calls := [], failures)
+                result = self.run_node(repo, upload=upload, name=name)
+                self.assertEqual((result.returncode, len(calls), result.outputs['passed']),
+                                 expected, result.stdout + result.stderr)
+                reports = self.uploads.get(result.outputs['name'], self.scratch) / 'junit.xml'
+                self.assertEqual(reports.is_file(), failures < 2)
+                self.assertEqual('the tests failed' in result.stdout, repo == failing)
 
     def test_what_runner_node_cannot_take_or_find_fails_before_any_test_runs(self):
         repo = self.project({'tests/x.test.mjs': one('x')})
