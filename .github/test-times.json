@@ -4,7 +4,8 @@
     "macos-latest-py3.15": {
       "tests/test_action_harness.py": [
         4.28,
-        6.13
+        6.13,
+        8.51
       ],
       "tests/test_aggregate_gate.py": [
         4.19,
@@ -59,7 +60,8 @@
       "tests/test_raised_floors.py": [
         49.66,
         20.11,
-        14.82
+        14.82,
+        88.74
       ],
       "tests/test_records.py": [
         54.61,
