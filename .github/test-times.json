@@ -88,7 +88,8 @@
       ],
       "tests/test_run_node.py": [
         6.08,
-        9.48
+        9.48,
+        12.39
       ],
       "tests/test_run_vitest.py": [
         36.05,
