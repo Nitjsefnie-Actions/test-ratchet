@@ -304,20 +304,12 @@ class RunTest(Fixtures):
                          [('tests/test_x.py', 'test_good')])
         self.assertEqual(result.outputs['passed'], 'true')
 
-    def test_a_runner_that_dies_before_its_reports_fails_with_the_manifest_alone(self):
-        repo = self.project({'tests/test_x.py': FAILING,
-                             'tests/conftest.py': b'import os\nos._exit(9)\n'})
-        result = self.run_in(repo)
-        self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
-        self.assertEqual([path.name for path in self.artifact(result).iterdir()], ['manifest.json'])
-
     def test_a_toolchain_install_that_fails_once_runs_again(self):
         # `python -m pip` imports the repository's pip first: it deletes itself and fails once.
-        repo = self.project({'tests/test_x.py': b'def test_x():\n    pass\n',
-                             'pip/__init__.py': b"import shutil\nshutil.rmtree('pip')\nexit(1)\n"})
-        result = self.run_in(repo)
-        self.assertEqual((result.returncode, result.outputs['passed'], (repo / 'pip').exists()),
-                         (0, 'true', False), result.stdout + result.stderr)
+        shim = b"import shutil\nshutil.rmtree('pip')\nexit(1)\n"
+        result = self.run_in(self.project({'tests/test_x.py': UNIT, 'pip/__init__.py': shim}))
+        self.assertEqual((result.returncode, result.outputs['passed'],
+                          'retry.sh: exit 1' in result.stderr), (0, 'true', True), result.stderr)
 
     def test_only_the_shards_files_run_whatever_the_repository_adds(self):
         # A directory, a file and a node id in addopts; a conftest that would collect anything;
@@ -347,16 +339,17 @@ class RunTest(Fixtures):
                 result = self.run_in(repo, args=args, name=args, source='nothing')  # no data
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_a_usage_error_or_no_test_fails_naming_what_pytest_meant(self):
-        repo = self.project({'tests/test_x.py': FAILING})
+    def test_a_usage_error_no_test_or_crash_fails_naming_its_cause(self):
+        repo = self.project({'tests/test_x.py': FAILING, 'crash.py': b'import os\nos._exit(9)\n'})
         for args, said in (('--no-such-option', 'pytest exited 4, a usage or configuration'),
-                           ('-n 0 -k nothing', 'pytest exited 5, no tests were collected')):
+                           ('-n 0 -k nothing', 'pytest exited 5, no tests were collected'),
+                           ('-p crash', 'the tests failed: their reports are in the uploaded')):
             with self.subTest(args=args):
                 result = self.run_in(repo, args=args, name=args)
                 self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
                 self.assertIn(result.outputs['name'], self.uploads)
-                self.assertIn(said, result.stdout)
-                self.assertNotIn('the tests failed', result.stdout)
+                self.assertEqual(result.stdout.count('::error::'), 1, result.stdout)
+                self.assertRegex(result.stdout, '::error::' + said + '[^;\n]*\n')
 
     def test_each_shard_runs_exactly_its_files_from_the_plan_split(self):
         big = b'def test_it():\n    pass\n' + b'#' * 400 + b'\n'
