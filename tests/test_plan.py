@@ -40,7 +40,6 @@ class PlanTest(unittest.TestCase):
         result = self.plan(shards='2')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.outputs, {'matrix': '{"shard":["1/2","2/2"]}', 'count': '2'})
-        self.assertEqual(json.loads(result.outputs['matrix'])['shard'], ['1/2', '2/2'])
 
     def test_a_shard_count_above_the_file_count_is_capped_and_logged(self):
         result = self.plan(shards='10')
