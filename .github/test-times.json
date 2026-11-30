@@ -68,9 +68,6 @@
         29.79,
         18.46
       ],
-      "tests/test_release_dispatch.py": [
-        0.8
-      ],
       "tests/test_report.py": [
         15.44,
         23.69,
@@ -175,9 +172,6 @@
         14.71,
         18.7
       ],
-      "tests/test_release_dispatch.py": [
-        0.72
-      ],
       "tests/test_report.py": [
         28.55,
         43.27,
@@ -274,9 +268,6 @@
       "tests/test_records.py": [
         15.76,
         9.74
-      ],
-      "tests/test_release_dispatch.py": [
-        0.87
       ],
       "tests/test_report.py": [
         25.53,
