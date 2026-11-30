@@ -169,7 +169,8 @@
       ],
       "tests/test_records.py": [
         11.16,
-        14.71
+        14.71,
+        18.7
       ],
       "tests/test_release_dispatch.py": [
         0.72
@@ -267,7 +268,8 @@
         7.61
       ],
       "tests/test_records.py": [
-        15.76
+        15.76,
+        9.74
       ],
       "tests/test_release_dispatch.py": [
         0.87
