@@ -21,7 +21,8 @@ BLOCK = re.compile(r'(\|-?)(?:\s+#.*)?')
 SINGLE = re.compile(r"'((?:[^']|'')*)'(?:\s+#.*)?")
 DOUBLE = re.compile(r'"([^"\\]*)"(?:\s+#.*)?')
 RUN_KEYS = {'id', 'name', 'shell', 'env', 'run'}
-USES_KEYS = {'id', 'name', 'uses', 'with'}
+USES_KEYS = {'id', 'name', 'if', 'continue-on-error', 'uses', 'with'}
+OUTCOME = re.compile(r"steps\.([A-Za-z0-9_-]+)\.outcome == '(success|failure|skipped)'")
 
 
 def _refuse(what: str) -> 'AssertionError':
@@ -140,7 +141,7 @@ class Outcome(NamedTuple):
     outputs: Dict[str, str]
 
 
-Handler = Callable[[Dict[str, str]], None]
+Handler = Callable[[Dict[str, str]], Optional[int]]
 
 
 EXPRESSION = re.compile(r'\$\{\{ (?:inputs\.([A-Za-z0-9_-]+)'
@@ -186,6 +187,9 @@ def _checked(step: Dict[str, Any]) -> str:
     extra = sorted(set(step) - allowed)
     if extra:
         raise AssertionError(f'step {step.get("name", step)!r}: keys {extra} are not modelled')
+    if not OUTCOME.fullmatch(step.get('if', "steps.a.outcome == 'success'")) \
+            or step.get('continue-on-error', 'false') not in ('true', 'false'):
+        raise AssertionError(f'step {step!r}: its if or continue-on-error is not modelled')
     if kind == 'run' and step.get('shell') != 'bash':
         raise AssertionError(f'step {step.get("name", step)!r}: shell must be bash,'
                              f' got {step.get("shell")!r}')
@@ -239,13 +243,15 @@ def run_action(action: str, inputs: Dict[str, str], cwd: Path, interpreter: Opti
 
     Inputs not given take the action's declared default; one the action does not declare is
     refused. `uses` maps an action name (the part before `@`) to a handler called with the
-    rendered `with:` values. A step using one the caller did not list is refused. A step that fails
-    ends the run. `interpreter` names the only Python on PATH (`python3` or `python`, a
-    discarded virtual environment seeing this interpreter's packages) so the action's interpreter
-    resolution is exercised; git and `tools` join it there when installed. RUNNER_TEMP and
-    RUNNER_OS are set as the runner sets them; `runner_env` adds other runner variables.
-    `Outcome.outputs` holds only the declared `outputs:`, each resolved from its step's own
-    GITHUB_OUTPUT. A `run:` step past `timeout` seconds is killed with all it started."""
+    rendered `with:` values, its return the step's exit status (None is 0). A step using one the
+    caller did not list is refused. A step that fails ends the run unless it continues on error.
+    An `if:` is only `steps.<id>.outcome == '<outcome>'` naming an earlier step. `interpreter`
+    names the only Python on PATH (`python3` or `python`, a discarded virtual environment seeing
+    this interpreter's packages) so the action's interpreter resolution is exercised; git and
+    `tools` join it there when installed. RUNNER_TEMP and RUNNER_OS are set as the runner sets
+    them; `runner_env` adds other runner variables. `Outcome.outputs` holds only the declared
+    `outputs:`, each resolved from its step's own GITHUB_OUTPUT. A `run:` step past `timeout`
+    seconds is killed with all it started."""
     spec = action_spec(action, root)
     declared = spec.get('inputs', {})
     undeclared = sorted(set(inputs) - set(declared))
@@ -289,37 +295,44 @@ def run_action(action: str, inputs: Dict[str, str], cwd: Path, interpreter: Opti
             raise AssertionError(f'runner_env sets {owned}, which the harness sets itself')
         env.update(runner_env or {})
         stdout, stderr, returncode = '', '', 0
+        outcomes: Dict[str, str] = {}
         for number, (step, kind) in enumerate(zip(steps, kinds), 1):
             if returncode:
                 break
+            found = OUTCOME.fullmatch(step.get('if', ''))
+            if found and found[1] not in outcomes:
+                raise AssertionError(f'if {step["if"]!r} names no earlier step')
+            if found and outcomes[found[1]] != found[2]:
+                outcomes[step.get('id', '')] = 'skipped'
+                continue
             if kind == 'uses':
                 handler = (uses or {}).get(step['uses'].split('@')[0])
                 if handler is None:
                     raise AssertionError(f'no treatment stated for uses: {step["uses"]!r}')
-                handler({key: _render(value, values, ids, step_outputs)
-                         for key, value in step.get('with', {}).items()})
-                continue
-            github_output = Path(scratch, f'output-{number}')
-            github_output.write_text('', encoding='utf-8')
-            if 'id' in step:
-                step_outputs[step['id']] = github_output
-            step_env = dict(env, GITHUB_OUTPUT=str(github_output))
-            step_env.update({key: _render(value, values, ids, step_outputs)
-                             for key, value in step.get('env', {}).items()})
-            with subprocess.Popen([str(shutil.which('bash')), '--noprofile', '--norc', '-eo',
-                                   'pipefail', '-c', step['run']], cwd=cwd, env=step_env,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                  start_new_session=True) as shell:
-                try:
-                    out, err = shell.communicate(timeout=timeout)
-                except subprocess.TimeoutExpired:
-                    # The whole group, not the shell alone. shortcut: a process that left it
-                    # (setsid) survives; track descendants if one appears.
-                    os.killpg(shell.pid, signal.SIGKILL)
-                    shell.communicate(timeout=5)
-                    raise
-            stdout += out
-            stderr += err
-            returncode = shell.returncode
+                code = handler({key: _render(value, values, ids, step_outputs)
+                                for key, value in step.get('with', {}).items()}) or 0
+            else:
+                github_output = Path(scratch, f'output-{number}')
+                github_output.write_text('', encoding='utf-8')
+                if 'id' in step:
+                    step_outputs[step['id']] = github_output
+                step_env = dict(env, GITHUB_OUTPUT=str(github_output))
+                step_env.update({key: _render(value, values, ids, step_outputs)
+                                 for key, value in step.get('env', {}).items()})
+                with subprocess.Popen([str(shutil.which('bash')), '--noprofile', '--norc', '-eo',
+                                       'pipefail', '-c', step['run']], cwd=cwd, env=step_env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                      start_new_session=True) as shell:
+                    try:
+                        out, err = shell.communicate(timeout=timeout)
+                    except subprocess.TimeoutExpired:
+                        # The whole group, not the shell alone. shortcut: a process that left it
+                        # (setsid) survives; track descendants if one appears.
+                        os.killpg(shell.pid, signal.SIGKILL)
+                        shell.communicate(timeout=5)
+                        raise
+                stdout, stderr, code = stdout + out, stderr + err, shell.returncode
+            outcomes[step.get('id', '')] = 'failure' if code else 'success'
+            returncode = 0 if step.get('continue-on-error') == 'true' else code
         outputs = _resolve_outputs(spec.get('outputs', {}), ids, step_outputs, returncode)
     return Outcome(returncode, stdout, stderr, outputs)

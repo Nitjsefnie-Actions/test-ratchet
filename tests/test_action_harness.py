@@ -202,7 +202,7 @@ class RunActionTest(unittest.TestCase):
                 self.refused(text, 'not a composite action')
 
     def test_a_step_key_that_is_not_modelled_is_refused(self):
-        for key in ('working-directory: sub', 'continue-on-error: true', 'if: always()'):
+        for key in ('working-directory: sub', 'continue-on-error: maybe', 'if: always()'):
             with self.subTest(key=key):
                 self.refused(action(ECHO + f'      {key}\n'), 'not modelled')
 
