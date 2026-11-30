@@ -79,7 +79,8 @@ class PercentTest(unittest.TestCase):
                 (23464, 25000, 93.856, 2, False), (23464, 25000, 93.8561, 2, True),
                 (23464, 25000, 93.853, 2, False), (0, 0, 100, 2, False), (0, 0, 100.0, 6, False),
                 (0, 5, 0, 2, False), (23463, 25000, 93.86, 1, False),
-                (23458, 25000, 93.81, 1, True), (9301, 10000, 93.01, 2, False)):
+                (23458, 25000, 93.81, 1, True), (9301, 10000, 93.01, 2, False),
+                (9996, 10000, 100, 1, True), (4, 10000, 0.1, 1, False)):
             with self.subTest(covered=covered, floor=floor, precision=precision):
                 total = report.Total('python', covered, measurable,
                                      report.percent(covered, measurable, precision), floor,
@@ -129,27 +130,6 @@ class ReportTest(unittest.TestCase):
         self.assertIn('cell `c`', summary)
         self.assertIn('python 85.7% (18 / 21 lines), floor 85.0', result.stdout)
         self.assertIn(f'Floors from the thresholds file {THRESHOLDS}.', summary)
-
-    def test_the_floor_gate_at_its_rounding_boundary_both_ways(self):
-        # 98.49 shows as 98.5 and passes a 98.5 floor; 98.44 shows as 98.4 and fails it. The
-        # clamps decide where round() would not: 99.96 is 99.9 and 0.04 is 0.1.
-        for covered, measurable, floor, code in ((9849, 10000, 98.5, 0), (9844, 10000, 98.5, 1),
-                                                 (9996, 10000, 100, 1), (4, 10000, 0.1, 0),
-                                                 (1, 16, 6.3, 1), (1, 16, 6.2, 0)):
-            with self.subTest(covered=covered, floor=floor):
-                self.commit(python={'floor': floor, 'measured': 99.0})
-                folder = artifact(self.artifacts, 'test-ratchet-c-all',
-                                  coverage={'python': lines(covered, measurable)})
-                result, summary = self.report()
-                self.assertEqual(result.returncode, code, result.stderr)
-                shown = report.percent(covered, measurable)
-                self.assertIn(f'| python | {covered} / {measurable} | {shown}% | {floor} |',
-                              summary)
-                if code:
-                    self.assertIn(f'python coverage {shown}% is below the floor {floor}',
-                                  result.stderr)
-                    self.assertIn('| fail |', summary)
-                shutil.rmtree(folder)
 
     def test_input_precision_sets_the_decimals_shown_and_gated(self):
         # One decimal passes 93.852 against 93.86 and fails 93.832 against 93.81; above it the

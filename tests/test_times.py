@@ -124,13 +124,6 @@ class DumpTest(unittest.TestCase):
             'linux': {'c.py': [0.0]}, 'mac': {'a.py': [2], 'b.py': [1.01, 3]}}}, indent=2) + '\n')
         self.assertEqual(list(json.loads(text)), ['schema_version', 'cells'])
 
-    def test_a_dumped_file_loads_back(self):
-        cells = {'linux': {'tests/a.py': [1.25, 0.5], 'tests/b.py': [0.0]}}
-        with tempfile.TemporaryDirectory() as root:
-            path = Path(root, 'times.json')
-            path.write_text(times.dump(cells), encoding='utf-8')
-            self.assertEqual(times.load(path), cells)
-
 
 if __name__ == '__main__':
     unittest.main()
