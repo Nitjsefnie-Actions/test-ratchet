@@ -66,7 +66,8 @@
       "tests/test_records.py": [
         54.61,
         29.79,
-        18.46
+        18.46,
+        74.59
       ],
       "tests/test_report.py": [
         15.44,
