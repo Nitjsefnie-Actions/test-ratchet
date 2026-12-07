@@ -60,6 +60,8 @@ its hysteresis, it raises that record in an automated commit. The same
 commit records the per-file test times in `.github/test-times.json`, which
 `plan` and `run` read to balance the shards, when a file was added or
 removed or a time fell outside its recorded range by more than 25% and 1 s.
+The [types workflow](.github/workflows/types.yml) holds pyright's error count
+to the baseline in `pyright-baseline.json`, which it lowers on a push to main.
 The size records (`.github/size-baseline.json`) and the comment-share records
 (`.github/comment-share.json`) are tightened on each push to main by the
 [size baseline](.github/workflows/size-baseline.yml) and
@@ -106,7 +108,8 @@ breaking change carries `!`. Review checks that each type and `!` match the
 change, and a wrong message is reworded before the merge.
 
 Messages automation writes follow it too: Dependabot's are
-`ci(deps): bump …` for actions and `build(deps): bump …` for the pip
+`ci(deps): bump …` for actions and the pip manifests under
+`.github/workflows`, `build(deps): bump …` for the root pip and npm
 manifests, and `report`'s is
 `chore(ratchet): update the test-ratchet records`.
 
