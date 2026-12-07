@@ -115,7 +115,8 @@
       ],
       "tests/test_v8.py": [
         3.1,
-        5.46
+        5.46,
+        2.01
       ]
     },
     "ubuntu-latest-py3.15": {
