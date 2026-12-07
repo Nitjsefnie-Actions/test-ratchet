@@ -51,7 +51,7 @@ updates:
     # `--hash` lines with the version.
     open-pull-requests-limit: 5
     commit-message:
-      prefix: build
+      prefix: ci
       include: scope
   - package-ecosystem: pip
     directory: "/"
