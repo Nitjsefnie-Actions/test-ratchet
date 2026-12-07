@@ -85,14 +85,13 @@ jobs:
           python-version: "3.15"
 
       - name: Check the README pins match this repository's own consumer pin
-        # Dependabot's github-actions ecosystem reads workflow files and action
-        # metadata, never markdown, so it moves test-ratchet-comment.yml's pin
-        # alone and nothing moves README.md's. This step is the mechanism that
-        # keeps them synchronized: a bump of the workflow pin goes red here
-        # until every README pin carries the same release SHA. The comparison
-        # target is a pin the repository consumes itself, never the latest
-        # release, so a release does not redden every pull request until the
-        # README catches up.
+        # Dependabot never edits markdown, so a bump of test-ratchet-comment.yml's
+        # pin goes red here until every README pin carries the same release
+        # SHA: the target is the pin this repository consumes, never the latest
+        # release, so a release reddens no pull request until the README
+        # catches up. Not the readme-pin action: it reads one `uses: <action>@`
+        # line and wants one of the two newest releases, while this README pins
+        # the `plan`, `run` and `report` sub-actions on five lines.
         shell: bash
         run: |
           # grep exits 1 on no match, and this shell runs with -e and
