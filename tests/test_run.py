@@ -491,6 +491,13 @@ class RunTest(Fixtures):
             self.assertEqual(run.main(), 2)
         self.assertIn('RUNNER_TEMP', stderr.getvalue())
 
+    def test_on_windows_the_tests_do_not_inherit_the_msystem_of_the_steps_git_bash(self):
+        held = {'MSYSTEM': 'MINGW64'}
+        for name, environ, kept in (('nt', held, {}), ('posix', held, held), ('nt', {}, {})):
+            with mock.patch.dict(os.environ, environ, clear=True):
+                with mock.patch.object(os, 'name', name):
+                    self.assertEqual(run.child_env({}), kept, name)
+
 
 if __name__ == '__main__':
     unittest.main()
