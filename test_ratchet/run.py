@@ -154,6 +154,9 @@ def child_env(added: Mapping[str, str]) -> Dict[str, str]:
     """This step's environment without the measurers a parent armed, plus `added`."""
     env = {key: value for key, value in os.environ.items()
            if key not in MEASURERS and not key.startswith('COV_CORE_')}
+    if os.name == 'nt':
+        # Set by the step's Git Bash; with it, the <msystem>\bin git leaves Git's tools off PATH.
+        env.pop('MSYSTEM', None)
     env.update(added)
     return env
 

@@ -580,6 +580,18 @@ Shell:
   lines below it unchecked, and elsewhere such a record counts on a line whose
   own command is printed the way it starts.
 
+Windows:
+
+- The tests start from the action's `bash` step, which on a Windows runner is
+  Git Bash, so they see the environment it sets up rather than a plain step's:
+  Git's `<msystem>\bin`, `usr\bin` and `~\bin` lead `PATH`, so `git` is the
+  `<msystem>\bin` build rather than Git's launcher and `find` or `sort` can
+  resolve to Git's copies, and `HOME`, `TERM`, `SHLVL`, `PWD`,
+  `PLINK_PROTOCOL` and `EXEPATH` are set. The `MSYSTEM` it sets is removed:
+  with it set, that git leaves Git's tools off `PATH`, so started by the tests
+  with a `PATH` of their own it can fail without a message. A Git tool the
+  tests start themselves (`sh`, `uname`) does not see `MSYSTEM` either.
+
 ### Failure modes
 
 These failures before the tests run, among others, exit with status 2; each
