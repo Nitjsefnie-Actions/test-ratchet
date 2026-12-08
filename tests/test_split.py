@@ -63,16 +63,12 @@ class MatchTest(unittest.TestCase):
                 ('**/test_c.py', ['tests/unit/deep/test_c.py']),
                 ('tests/*.py', ['tests/[x.py', 'tests/a+b.py', 'tests/test_a.py']),
                 ('tests/unit/**', ['tests/unit/deep/test_c.py', 'tests/unit/test_b.py']),
-                ('*.py', ['a.py']),
-                ('tests/test_?.py', ['tests/test_a.py']),
+                ('*.py', ['a.py']), ('tests/test_?.py', ['tests/test_a.py']),
                 ('tests/unit/test_[ab].py', ['tests/unit/test_b.py']),
                 ('tests/unit/test_[!a].py', ['tests/unit/test_b.py']),
                 ('Tests/*.py', ['Tests/test_d.py']),
-                ('tests/a+b.py', ['tests/a+b.py']),
-                ('tests/[x.py', ['tests/[x.py']),
-                ('x[+-0]y', ['x.y']),
-                ('x?y', ['x.y']),
-                ('x*y', ['x.y'])):
+                ('tests/a+b.py', ['tests/a+b.py']), ('tests/[x.py', ['tests/[x.py']),
+                ('x[+-0]y', ['x.y']), ('x?y', ['x.y']), ('x*y', ['x.y'])):
             with self.subTest(pattern=pattern):
                 self.assertEqual(split.match([pattern], TRACKED), expected)
 

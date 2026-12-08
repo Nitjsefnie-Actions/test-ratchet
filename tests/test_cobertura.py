@@ -142,10 +142,8 @@ class ParseTest(unittest.TestCase):
 
     def test_paths_resolve_against_the_source_or_the_root(self):
         for sources, filename, expected in (
-                ([], 'pkg/mod.py', 'pkg/mod.py'),
-                (['.'], './pkg/mod.py', 'pkg/mod.py'),
-                (['pkg'], 'mod.py', 'pkg/mod.py'),
-                (['ROOT'], 'pkg/../lib/x.py', 'lib/x.py'),
+                ([], 'pkg/mod.py', 'pkg/mod.py'), (['.'], './pkg/mod.py', 'pkg/mod.py'),
+                (['pkg'], 'mod.py', 'pkg/mod.py'), (['ROOT'], 'pkg/../lib/x.py', 'lib/x.py'),
                 (['ROOT/pkg'], 'ROOT/lib/x.py', 'lib/x.py')):
             with self.subTest(sources=sources, filename=filename):
                 sources = [source.replace('ROOT', self.root) for source in sources]
