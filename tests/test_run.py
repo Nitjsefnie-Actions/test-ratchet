@@ -23,14 +23,11 @@ LIB = b'def f(x):\n    if x:\n        return 1\n    return 2\n'
 CHILDREN = b'''import os
 import subprocess
 import sys
-
 sys.path.insert(0, 'src')
 import lib
 
-
 def test_lib():
     assert lib.f(1) == 1
-
 
 def test_children():
     assert 'COVERAGE_PROCESS_START' not in os.environ and 'COV_CORE_SOURCE' not in os.environ
@@ -47,7 +44,6 @@ BROWSER = b'''import json
 import os
 import subprocess
 import sys
-
 
 def test_browser_and_shell():
     entry = {'url': 'http://localhost:8000/static/web/page.js',
