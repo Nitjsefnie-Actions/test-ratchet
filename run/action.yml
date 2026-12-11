@@ -47,6 +47,14 @@ inputs:
     description: Newline-separated glob patterns of tracked bash scripts to measure when the tests run them (Linux only).
     required: false
     default: ''
+  c:
+    description: Newline-separated glob patterns of tracked C and C++ sources to measure, from the gcov data of the instrumented build the tests load.
+    required: false
+    default: ''
+  c-profiles:
+    description: The directory, relative to the repository root, under which the build compiled with gcc --coverage leaves its .gcno files. Empty is the repository root. Needs c.
+    required: false
+    default: ''
   args:
     description: Extra arguments for the runner, split as shell words and placed after the action's own, so -n 0 overrides pytest's worker count; vitest refuses a second --config, --dir or coverage option the action sets. Runner node refuses it.
     required: false
@@ -80,6 +88,8 @@ runs:
         TEST_RATCHET_JAVASCRIPT_ALL_FILES: ${{ inputs.javascript-all-files }}
         TEST_RATCHET_JAVASCRIPT_DATA_LINES: ${{ inputs.javascript-data-lines }}
         TEST_RATCHET_SHELL: ${{ inputs.shell }}
+        TEST_RATCHET_C: ${{ inputs.c }}
+        TEST_RATCHET_C_PROFILES: ${{ inputs.c-profiles }}
         TEST_RATCHET_ARGS: ${{ inputs.args }}
         TEST_RATCHET_NAME: ${{ inputs.name }}
       run: |

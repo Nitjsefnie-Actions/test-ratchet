@@ -12,7 +12,7 @@ from pathlib import Path, PurePath
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import quote
 
-from test_ratchet import ConfigError, cobertura, ghio, junit, shellcov, split, v8
+from test_ratchet import ConfigError, ccov, cobertura, ghio, junit, shellcov, split, v8
 from test_ratchet.plan import repository_root
 from test_ratchet.report import flag
 
@@ -328,6 +328,13 @@ def run() -> None:
                            split.tracked_files(repo), 'javascript')) if include else None
     if all_files and kept is None:
         raise ConfigError('input javascript-all-files needs input javascript to name the files')
+    sources = split.match(split.parse_patterns(_input('C'), 'c'), split.tracked_files(repo),
+                          'c') if _input('C') else []
+    profiles = repo / _input('C_PROFILES')
+    if _input('C_PROFILES') and not sources:
+        raise ConfigError('input c-profiles needs input c to name the sources')
+    if sources and not profiles.is_dir():
+        raise ConfigError(f'input c-profiles {profiles} is not a directory')
     name = _input('NAME') or f'{cell}-{shard.replace("/", "_") if shard else "all"}'
     top = Path(tempfile.mkdtemp(prefix='test-ratchet-run-', dir=temp))
     artifact, work = top / 'artifact', top / 'work'
@@ -341,6 +348,8 @@ def run() -> None:
         scripts = split.match(split.parse_patterns(shell, 'shell'), split.tracked_files(repo),
                               'shell') if armed else []
         added.update(armed)
+        if sources:
+            ccov.reset(profiles)
         print(f'test-ratchet run: cell {cell}, shard {shard or "all"}: ' + ', '.join(files),
               flush=True)
         env = child_env(added)
@@ -369,6 +378,11 @@ def run() -> None:
     _write(artifact / 'coverage-javascript.xml', javascript)
     try:
         _write(artifact / 'coverage-shell.xml', shellcov.collect(repo, shell, shell_logs, scripts))
+    except ConfigError as error:
+        unread.append(str(error))
+    try:
+        _write(artifact / 'coverage-c.xml',
+               ccov.collect(repo, profiles, sources) if sources else {})
     except ConfigError as error:
         unread.append(str(error))
     # vitest creates its report as it starts, so a run that dies early leaves it empty.

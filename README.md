@@ -1,8 +1,9 @@
 # test-ratchet
 
 test-ratchet is three composite GitHub Actions that run a
-repository's tests in time-balanced shards with coverage, for Python, Node and
-shell, and gate the coverage floor with a ratchet that only tightens.
+repository's tests in time-balanced shards with coverage, for Python, Node,
+shell and C or C++, and gate the coverage floor with a ratchet that only
+tightens.
 
 ## Sub-actions
 
@@ -310,6 +311,8 @@ that shard.
 | `javascript-all-files` | no | `false` | `true` also puts into `coverage-javascript.xml` each `.js`, `.mjs` or `.cjs` file `javascript` matches that the report does not hold, with every line the V8 dumps below would measure in a whole script at 0 hits, so the report measures the same files whether or not a test loads each one (see JavaScript from V8 dumps). It needs `javascript` set. |
 | `javascript-data-lines` | no | none | A Python regular expression for the lines of a page that hold data, not code, such as `const DATA = .*;`: a V8 dump entry whose source is not found once in its tracked file is also placed when it is found exactly once after every line the expression matches whole is masked on both sides, so a page built over other data counts toward the tracked page's lines (see JavaScript from V8 dumps). Blanks around the input are dropped: match indentation with `\s*`. |
 | `shell` | no | none | Newline-separated glob patterns, as in `tests`, of tracked bash scripts to measure when the tests run them. Linux only. |
+| `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data of the build the tests run (see C and C++). |
+| `c-profiles` | no | the repository root | The directory, relative to the repository root, under which the build compiled with `gcc --coverage` leaves its `.gcno` files. It needs `c`. |
 | `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it. |
 | `name` | no | `<cell>-<i>_<N>`, or `<cell>-all` | The artifact name suffix. |
 
@@ -349,6 +352,7 @@ upload, with a message saying why.
 | `coverage-python.xml` | Cobertura line coverage of Python files, from `pytest`. |
 | `coverage-javascript.xml` | Cobertura line coverage of JavaScript files: `vitest`'s v8 report merged with the V8 dumps below, or the dumps alone under `pytest` and `node`, narrowed to the files `javascript` matches when it is set. |
 | `coverage-shell.xml` | Cobertura line coverage of the scripts `shell` matches. |
+| `coverage-c.xml` | Cobertura line coverage of the C and C++ files `c` matches. |
 
 Each Cobertura file has `<sources><source>.</source></sources>` and
 repository-relative POSIX `filename`s with no leading `./`, whatever the runner
@@ -497,6 +501,25 @@ command other than the one bash reports for it. A `{` alone on the line after
 On another runner OS shell is not measured: the log says so once and the run
 does not fail for it.
 
+### C and C++
+
+With `c` set, the action measures the C and C++ files the patterns match from
+the data of a build compiled with `gcc --coverage` (or `-fprofile-arcs
+-ftest-coverage`): the consumer builds, before `run`, a module or program the
+tests load or start, and `run` builds nothing. Before the tests run it removes
+every `.gcda` file under `c-profiles`, so the counts are the tests' alone;
+after them it reads every `.gcno` file under `c-profiles` with `gcov
+--json-format --stdout`, which needs GCC's `gcov`, of the compiler's version,
+on `PATH`. A line is measured when gcov reports it. A unit the tests never ran
+has no `.gcda`, and its lines count at 0 hits, so a compiled module no test
+loaded is still in `coverage-c.xml`. A header's lines sum over the units that
+include it, and a line a C++ template repeats per instance takes the most hits
+of any instance. A matched file no `.gcno` measures, one the build did not
+compile with coverage or a header with no code, is left out, and a warning
+names it. LLVM's raw profiles (`-fprofile-instr-generate`) are not read, and
+GCC's `gcov` refuses the `.gcno` files clang writes, which fails the run (see
+Failure modes).
+
 ### Limits
 
 Python:
@@ -604,6 +627,10 @@ artifact:
   invalid (as in `plan`);
 - on Linux, `shell` is set and no pattern matches a tracked file (a pattern that
   matches nothing beside patterns that do only warns);
+- `c` is set and no pattern matches a tracked file (a pattern that matches
+  nothing beside patterns that do only warns), `c-profiles` is set with `c`
+  empty, or `c` is set and `c-profiles` is not a directory, or a `.gcda` file
+  under it cannot be removed;
 - `javascript` is set and no pattern matches a tracked file, on any runner OS
   (a pattern that matches nothing beside patterns that do only warns);
 - `javascript-code-only`, `javascript-any-character` or `javascript-all-files`
@@ -625,10 +652,12 @@ and the step then ends with pip's own message before any test runs.
 Something the run left that cannot be read (a V8 dump that is not valid, other
 than a Node one that is not JSON text, a coverage report or JUnit report that
 is not valid XML, a script `shell` matches
-that a test deleted, a script whose code lines `javascript-code-only` cannot
-tell, a file `javascript-all-files` adds that is not UTF-8) does not end the
-run. That input's scanner reads only the files the report keeps (those
-`javascript` matches, when it is set), and refuses a script holding
+that a test deleted, a `c-profiles` directory holding no `.gcno` file, a `gcov`
+that is missing, exits non-zero or writes no JSON report, a script whose code
+lines `javascript-code-only` cannot tell, a file `javascript-all-files` adds
+that is not UTF-8) does not end the run. That input's scanner reads only the
+files the report keeps (those `javascript` matches, when it is set), and
+refuses a script holding
 any of these, naming the file and line: a block comment, template literal or
 regular expression still open where the script ends; a string still open where
 the script ends or at an unescaped `\n` or `\r`; a line terminator (`\n`, `\r`,
@@ -702,10 +731,10 @@ directory under `RUNNER_TEMP` and read as data: nothing in them is imported or
 run, and no symlink in them is followed. A download that fails or finds none
 is repeated into the emptied directory, at most four times, after 5, 10, 20 and
 40 s; a run with no artifact is reported as such only after that. Per language
-(`python`, `javascript` for JavaScript and TypeScript, `shell`) the Cobertura
-reports of the gated cell's artifacts are merged: a line is covered when any
-shard covered it. An artifact whose tests failed is not merged. The job summary
-and the log name every shard left out, a failed one and each `i/N` with no
+(`python`, `javascript` for JavaScript and TypeScript, `shell`, `c` for C and
+C++) the Cobertura reports of the gated cell's artifacts are merged: a line is
+covered when any shard covered it. An artifact whose tests failed is not
+merged. The job summary and the log name every shard left out, a failed one and each `i/N` with no
 artifact.
 
 The gated cell is the `cell` input, else the `cell` the records name, else the
@@ -765,7 +794,7 @@ With `records-only-rise` set to `true`, the step fails with status 1 when the
 thresholds file, compared with an earlier version of it:
 
 - lowers a `coverage.<language>.floor` or `measured`, or removes a record of
-  `python`, `javascript` or `shell`;
+  `python`, `javascript`, `shell` or `c`;
 - holds a record that is new, or whose `measured` changed, with a `floor`
   below the one a raise would give that `measured`: `measured` minus G,
   rounded down to `precision` decimals and never below 0, G being the new
@@ -818,10 +847,10 @@ The thresholds file is the one this repository commits:
 }
 ```
 
-`report` writes only `coverage.python`, `coverage.javascript` and
-`coverage.shell`; every other key keeps its value and order. The file is
-rewritten as `json.dumps(indent=2)` output, so its own spacing is not kept and
-non-ASCII text is written as `\u` escapes. A record is
+`report` writes only `coverage.python`, `coverage.javascript`,
+`coverage.shell` and `coverage.c`; every other key keeps its value and order.
+The file is rewritten as `json.dumps(indent=2)` output, so its own spacing is
+not kept and non-ASCII text is written as `\u` escapes. A record is
 `{"floor": F, "measured": M}`, plus `"cell"` where one is recorded; a new
 record carries the cell it was measured on. The file may also hold top-level
 keys `hysteresis` and `gap`, each a number of at least 0, which override the
