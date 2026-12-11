@@ -69,7 +69,7 @@ class CcovTest(Fixtures):
                               ({'c-profiles': 'notes'},
                                'input c-profiles needs input c to name the sources'),
                               ({'c': 'src/*.c', 'c-profiles': 'notes'},
-                               f'input c-profiles {repo / "notes"} is not a directory')):
+                               f'input c-profiles {repo.resolve() / "notes"} is not a directory')):
             with self.subTest(inputs=inputs):
                 result = self.run_in(repo, **inputs)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -84,8 +84,9 @@ class CcovTest(Fixtures):
         (repo / 'build' / 'stale.gcda').write_bytes(b'')
         result = self.run_in(repo, args='-n 0', c='src/*.c', **{'c-profiles': 'build'})
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
-        self.assertIn(f'::error::input c-profiles {repo / "build"} holds no .gcno file: build'
-                      ' the sources with gcc --coverage before the tests run', result.stdout)
+        self.assertIn(f'::error::input c-profiles {repo.resolve() / "build"} holds no .gcno'
+                      ' file: build the sources with gcc --coverage before the tests run',
+                      result.stdout)
         self.assertEqual(sorted(path.name for path in self.artifact(result).iterdir()),
                          ['coverage-python.xml', 'junit.xml', 'manifest.json'])
         self.assertFalse((repo / 'build' / 'stale.gcda').exists())
