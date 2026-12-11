@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tup
 
 from test_ratchet import ConfigError, cobertura, ghio, split
 
-LANGUAGES = ('python', 'javascript', 'shell')
+LANGUAGES = ('python', 'javascript', 'shell', 'c')
 RUNNERS = ('pytest', 'vitest', 'node')
 
 
