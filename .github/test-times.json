@@ -13,6 +13,9 @@
         7.65,
         2.47
       ],
+      "tests/test_ccov.py": [
+        9.82
+      ],
       "tests/test_cobertura.py": [
         0.05
       ],
@@ -129,6 +132,9 @@
         5.24,
         3.04
       ],
+      "tests/test_ccov.py": [
+        7.73
+      ],
       "tests/test_cobertura.py": [
         0.04
       ],
@@ -228,6 +234,9 @@
       "tests/test_aggregate_gate.py": [
         5.47,
         3.23
+      ],
+      "tests/test_ccov.py": [
+        7.44
       ],
       "tests/test_cobertura.py": [
         0.07
