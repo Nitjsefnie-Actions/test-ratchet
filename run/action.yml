@@ -52,7 +52,7 @@ inputs:
     required: false
     default: ''
   c-profiles:
-    description: The directory, relative to the repository root, under which the build compiled with gcc --coverage leaves its .gcno files. Empty is the repository root. Needs c.
+    description: The directory, relative to the repository root or absolute, under which the build compiled with gcc --coverage leaves its .gcno files. Empty is the repository root. Needs c.
     required: false
     default: ''
   args:

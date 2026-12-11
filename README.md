@@ -312,7 +312,7 @@ that shard.
 | `javascript-data-lines` | no | none | A Python regular expression for the lines of a page that hold data, not code, such as `const DATA = .*;`: a V8 dump entry whose source is not found once in its tracked file is also placed when it is found exactly once after every line the expression matches whole is masked on both sides, so a page built over other data counts toward the tracked page's lines (see JavaScript from V8 dumps). Blanks around the input are dropped: match indentation with `\s*`. |
 | `shell` | no | none | Newline-separated glob patterns, as in `tests`, of tracked bash scripts to measure when the tests run them. Linux only. |
 | `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data of the build the tests run (see C and C++). |
-| `c-profiles` | no | the repository root | The directory, relative to the repository root, under which the build compiled with `gcc --coverage` leaves its `.gcno` files. It needs `c`. |
+| `c-profiles` | no | the repository root | The directory, relative to the repository root or absolute, under which the build compiled with `gcc --coverage` leaves its `.gcno` files. It needs `c`. |
 | `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it. |
 | `name` | no | `<cell>-<i>_<N>`, or `<cell>-all` | The artifact name suffix. |
 
@@ -653,9 +653,9 @@ Something the run left that cannot be read (a V8 dump that is not valid, other
 than a Node one that is not JSON text, a coverage report or JUnit report that
 is not valid XML, a script `shell` matches
 that a test deleted, a `c-profiles` directory holding no `.gcno` file, a `gcov`
-that is missing, exits non-zero or writes no JSON report, a script whose code
-lines `javascript-code-only` cannot tell, a file `javascript-all-files` adds
-that is not UTF-8) does not end the run. That input's scanner reads only the
+that is missing, exits non-zero or writes output that is not its JSON report,
+a script whose code lines `javascript-code-only` cannot tell, a file
+`javascript-all-files` adds that is not UTF-8) does not end the run. That input's scanner reads only the
 files the report keeps (those `javascript` matches, when it is set), and
 refuses a script holding
 any of these, naming the file and line: a block comment, template literal or
