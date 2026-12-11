@@ -26,7 +26,7 @@ MAIN = (b'#include "h.h"\nint g(void);\nint f(int x) {\n  if (x > 0)\n    return
         b'  return 0;\n}\nint main(void) {\n  return f(1) + g() - 2;\n}\n')
 OTHER = b'#include "h.h"\nint g(void) {\n  return twice(1) - 2;\n}\n'
 TEST = (b'import subprocess\n\n\ndef test_m():\n'
-        b"    assert subprocess.run(['build/m'], check=False).returncode == 0\n")
+        b"    assert subprocess.run(['build/obj/m'], check=False).returncode == 0\n")
 
 
 def unit(*files, cwd='/r'):
@@ -40,19 +40,19 @@ class CcovTest(Fixtures):
         repo = self.project({'src/m.c': MAIN, 'src/h.h': HEADER, 'src/other.c': OTHER,
                              'src/unused.c': b'int u(void) {\n  return 1;\n}\n',
                              'src/skipped.c': b'int s;\n', 'tests/test_m.py': TEST})
-        build = repo / 'build'
-        build.mkdir()
+        build = repo / 'build' / 'obj'
+        build.mkdir(parents=True)
         for name in ('m', 'other', 'unused'):
-            subprocess.run(['gcc', '--coverage', '-c', f'../src/{name}.c'], cwd=build, check=True)
+            subprocess.run(['gcc', '--coverage', '-c', f'../../src/{name}.c'], cwd=build,
+                           check=True)
         subprocess.run(['gcc', '--coverage', 'm.o', 'other.o', '-o', 'm'], cwd=build, check=True)
-        subprocess.run(['build/m'], cwd=repo, check=True)  # counts reset removes
+        subprocess.run(['build/obj/m'], cwd=repo, check=True)  # counts reset removes
         return repo
 
     @unittest.skipUnless(GCOV, "needs gcc and a gcov that writes JSON")
     def test_the_sources_the_tests_run_are_measured_and_the_rest_count_zero(self):
         repo = self.c_project()
-        result = self.run_in(repo, tools=('bash', 'gcov'), args='-n 0', c='src/*.c\nsrc/*.h',
-                             **{'c-profiles': 'build'})
+        result = self.run_in(repo, tools=('bash', 'gcov'), args='-n 0', c='src/*.c\nsrc/*.h')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('::warning::input c matches files no .gcno under c-profiles measures:'
                       ' src/skipped.c', result.stdout)
@@ -80,8 +80,11 @@ class CcovTest(Fixtures):
     def test_a_build_without_notes_fails_the_run_and_the_rest_uploads(self):
         repo = self.project({'tests/test_x.py': b'def test_x():\n    pass\n',
                              'src/a.c': b'int a;\n'})
-        (repo / 'build').mkdir()
-        (repo / 'build' / 'stale.gcda').write_bytes(b'')
+        stale = repo / 'build' / 'obj' / 'stale.gcda'
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b'')
+        self.assertEqual(self.run_in(repo, args='-n 0', name='plain').returncode, 0)
+        self.assertTrue(stale.exists())  # without c the counts stay
         result = self.run_in(repo, args='-n 0', c='src/*.c', **{'c-profiles': 'build'})
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
         self.assertIn(f'::error::input c-profiles {repo.resolve() / "build"} holds no .gcno'
@@ -89,7 +92,7 @@ class CcovTest(Fixtures):
                       result.stdout)
         self.assertEqual(sorted(path.name for path in self.artifact(result).iterdir()),
                          ['coverage-python.xml', 'junit.xml', 'manifest.json'])
-        self.assertFalse((repo / 'build' / 'stale.gcda').exists())
+        self.assertFalse(stale.exists())
 
 
 class CollectTest(unittest.TestCase):
@@ -97,13 +100,13 @@ class CollectTest(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def test_a_unit_takes_a_lines_most_hits_of_the_wanted_files_only(self):
-        output = '\n'.join([unit(('a.c', [(1, 2), (1, 5), (2, 0)]), ('/usr/include/x.h', [(1, 9)])),
+        output = '\n'.join([unit(('a.c', [(1, 5), (1, 2), (2, 0)]), ('/usr/include/x.h', [(1, 9)])),
                             unit(('/r/a.c', [(1, 1), (3, 1)]), ('b.c', [(1, 1)]))]) + '\n'
         reports = ccov._reports(output, '/p', '/r', {'a.c'})  # pylint: disable=protected-access
         self.assertEqual(reports, [{'a.c': {1: 5, 2: 0}}, {'a.c': {1: 1, 3: 1}}])
 
     def test_output_that_is_not_a_gcov_report_is_refused(self):
-        for output in ('{"files": [', '[]', '{"files": [{"file": "a.c"}]}',
+        for output in ('{"files": [', '[]', '{"files": 3}', '{"files": [{"file": "a.c"}]}',
                        '{"files": [{"file": "a.c", "lines": [{"count": 1}]}]}'):
             with self.subTest(output=output):
                 with self.assertRaisesRegex(ConfigError, 'not a --json-format report'):
