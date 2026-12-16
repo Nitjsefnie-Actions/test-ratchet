@@ -57,7 +57,7 @@ jobs:
         # `shellcheck` is already required, and a new job would be a new
         # required context. The `if:` skips a workflow_dispatch off main.
         if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+        uses: Nitjsefnie-Actions/freshness@1e872a05b05219c830a944659d9e61cbfd1d6ce3 # v1.2.0
 
       # ShellCheck ships with the image (0.9.0-1 on ubuntu-24.04, which
       # ubuntu-latest currently maps to, per the runner-images docs:
@@ -84,7 +84,7 @@ jobs:
         # disqualified as the host because its push trigger is paths:-filtered
         # to workflow files, so a secret committed to a source file on main
         # would never start the scan.
-        uses: Nitjsefnie-Actions/secret-scan@b7f7bf09fb40500777165ce5cc2fa38cfe0659fa # v1.2.0
+        uses: Nitjsefnie-Actions/secret-scan@b88c4c3f5d6e22d8b3dc310afe04362a52a7787f # v1.3.0
 
   plan:
     runs-on: ubuntu-latest
