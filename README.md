@@ -314,6 +314,7 @@ that shard.
 | `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data of the build the tests run (see C and C++). |
 | `c-profiles` | no | the repository root | The directory, relative to the repository root or absolute, under which the build compiled with `gcc --coverage` leaves its `.gcno` files. It needs `c`. |
 | `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it. |
+| `deadline` | no | none | Minutes after the step starts at which the tests still running are interrupted, so the shard uploads the reports they wrote (see Deadline). |
 | `name` | no | `<cell>-<i>_<N>`, or `<cell>-all` | The artifact name suffix. |
 
 ### Outputs
@@ -328,6 +329,29 @@ is tried once more 10 s later, replacing the artifact of the same name the
 failed try may have created, and the action fails when the second attempt fails
 too. The action's own result is the test run's: when the tests failed, the step
 turns red after the upload, with a message saying why.
+
+### Deadline
+
+When the step that uses `run` reaches its `timeout-minutes`, the runner ends
+every step of the action at once: the shard uploads nothing and sets no
+output. `deadline` ends the tests first. That many minutes after the step
+started, the tests still running are interrupted (`SIGINT` to their process
+group, `CTRL_BREAK` on Windows), and killed 30 s later if they still run; what
+is left in their group then is killed too (on Windows the kill reaches the
+runner's own process alone). A deadline already past when the tests would start
+runs none. The shard then
+converts and uploads what the tests wrote, as after any failed run, with
+`passed` `false` and the message `the shard was cut at input deadline <minutes>
+minutes, its tests unfinished: the reports they wrote by then are in the
+uploaded artifact`. Set it below `timeout-minutes` by those 30 s and the time
+the conversion and the upload take after the tests, which it does not bound,
+such as `deadline: 12` under `timeout-minutes: 15`.
+
+The artifact holds what the interrupted runner wrote: pytest its JUnit report
+of the tests that finished and no coverage report (on Windows neither), vitest
+neither, and `node` its JUnit report, the interrupted tests failing in it, and
+the coverage of the test files that finished. Tests killed rather than
+interrupted write nothing.
 
 ### Cell and artifact name
 
@@ -684,7 +708,12 @@ is `false`:
   --config, --dir or the coverage options the action sets, and the repository's
   vitest configuration`;
 - `node exited <code> before running the shard's tests: check the node on PATH,
-  which needs node:test's run(), and NODE_OPTIONS`.
+  which needs node:test's run(), and NODE_OPTIONS`;
+- `the shard was cut at input deadline <minutes> minutes, its tests unfinished:
+  the reports they wrote by then are in the uploaded artifact` (see Deadline).
+
+`deadline` that is not a positive number of minutes exits with status 2 before
+the tests run, as the failures above do.
 
 ## report
 

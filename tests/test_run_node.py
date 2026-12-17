@@ -144,6 +144,16 @@ class NodeRunTest(Fixtures):
                 self.assertEqual(reports.is_file(), failures < 2)
                 self.assertEqual('the tests failed' in result.stdout, repo == failing)
 
+    def test_a_deadline_ends_the_run_with_its_report_complete(self):
+        slow = (b"import { test } from 'node:test';\n"
+                b"test('slow', () => new Promise((done) => setTimeout(done, 120000)));\n")
+        result = self.run_node(self.project({'tests/a.mjs': one('a'), 'tests/b.mjs': slow}),
+                               deadline='0.05')
+        self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
+        self.assertIn('::error::the shard was cut at input deadline 0.05 minutes', result.stdout)
+        self.assertEqual(cases(self.artifact(result) / 'junit.xml'),
+                         [('tests/a.mjs', 'a', []), ('tests/b.mjs', 'b.mjs', ['failure'])])
+
     def test_what_runner_node_cannot_take_or_find_fails_before_any_test_runs(self):
         repo = self.project({'tests/x.test.mjs': one('x')})
         for inputs, line in (({'runner': 'nose'}, 'runner must be pytest, vitest or node, got '),
