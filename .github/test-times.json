@@ -27,7 +27,8 @@
         119.78,
         84.5,
         55.17,
-        158.49
+        158.49,
+        154.49
       ],
       "tests/test_comment_check.py": [
         53.36,
@@ -41,7 +42,8 @@
       "tests/test_gate.py": [
         7.13,
         42.32,
-        4.91
+        4.91,
+        9.38
       ],
       "tests/test_ghio.py": [
         0.02
@@ -65,13 +67,15 @@
         49.66,
         20.11,
         14.82,
-        88.74
+        88.74,
+        16.34
       ],
       "tests/test_records.py": [
         54.61,
         29.79,
         18.46,
-        74.59
+        74.59,
+        27.37
       ],
       "tests/test_records_retry.py": [
         5.07
@@ -87,11 +91,13 @@
         22.48,
         53.99,
         83.87,
-        118.88
+        118.88,
+        21.09
       ],
       "tests/test_run.py": [
         48.27,
-        77.17
+        77.17,
+        83.36
       ],
       "tests/test_run_deadline.py": [
         37.87
@@ -99,13 +105,15 @@
       "tests/test_run_node.py": [
         6.08,
         9.48,
-        12.39
+        12.39,
+        13.33
       ],
       "tests/test_run_vitest.py": [
         36.05,
         45.43,
         24.39,
-        57.66
+        57.66,
+        53.97
       ],
       "tests/test_shard_plugin.py": [
         0.01
@@ -132,12 +140,14 @@
     "ubuntu-latest-py3.15": {
       "tests/test_action_harness.py": [
         3.44,
-        5.31
+        5.31,
+        5.82
       ],
       "tests/test_aggregate_gate.py": [
         4.06,
         5.24,
-        3.04
+        3.04,
+        5.19
       ],
       "tests/test_ccov.py": [
         7.73,
@@ -151,7 +161,8 @@
       ],
       "tests/test_comment.py": [
         15.94,
-        40.7
+        40.7,
+        35.48
       ],
       "tests/test_comment_check.py": [
         16.61,
@@ -196,7 +207,8 @@
       "tests/test_report.py": [
         28.55,
         43.27,
-        20.51
+        20.51,
+        41.04
       ],
       "tests/test_rise.py": [
         14.45
@@ -204,7 +216,8 @@
       "tests/test_run.py": [
         65.12,
         89.3,
-        44.17
+        44.17,
+        92.17
       ],
       "tests/test_run_deadline.py": [
         37.65
@@ -214,11 +227,13 @@
         8.58,
         4.8,
         11.29,
-        14.23
+        14.23,
+        15.38
       ],
       "tests/test_run_vitest.py": [
         35.0,
-        56.23
+        56.23,
+        30.38
       ],
       "tests/test_shard_plugin.py": [
         0.01
@@ -303,7 +318,8 @@
       ],
       "tests/test_report.py": [
         25.53,
-        16.63
+        16.63,
+        15.52
       ],
       "tests/test_rise.py": [
         15.77,
