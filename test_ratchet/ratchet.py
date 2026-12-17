@@ -4,6 +4,7 @@ import math
 import os
 import re
 import shlex
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,8 @@ from test_ratchet import ConfigError, collect, ghio, junit, pauses, report, time
 SUBJECT = 'chore(ratchet): update the test-ratchet records'
 BOT_NAME = 'github-actions[bot]'
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
-# A measurement is an outlier of a file's list beyond both: a share of its min or max, and seconds.
+# A measurement is an outlier of a file's list beyond both, either way of its median: a share of
+# that median, and seconds.
 TIMES_SHARE = 0.25
 TIMES_SECONDS = 1.0
 # GitHub's published SSH host keys (the REST meta endpoint's ssh_keys), pinned.
@@ -81,9 +83,9 @@ def moved(record: Optional[Dict[str, Any]], shown: str, cell: str, hysteresis: D
 
 def _outlier(values: List[float], seconds: float) -> bool:
     # Decimal, so a difference of exactly 25% (4.4 - 3.3 of 4.4) stays inside the band.
-    low, high, new, share, least = (Decimal(repr(value)) for value in (
-        min(values), max(values), seconds, TIMES_SHARE, TIMES_SECONDS))
-    return low - new > max(share * low, least) or new - high > max(share * high, least)
+    middle = statistics.median(Decimal(repr(value)) for value in values)
+    new, share, least = (Decimal(repr(value)) for value in (seconds, TIMES_SHARE, TIMES_SECONDS))
+    return abs(new - middle) > max(share * middle, least)
 
 
 def times_moved(old: Optional[Dict[str, List[float]]],

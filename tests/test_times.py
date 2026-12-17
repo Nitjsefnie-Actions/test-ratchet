@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import statistics
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,20 +56,12 @@ class LoadTest(unittest.TestCase):
         for text, key in (
                 ('not json', 'JSON'), (b'\xff\xfe', 'UTF-8'), ('[]', 'schema_version'),
                 (json.dumps({'cells': {}}), 'schema_version'),
-                (doc({}, 3), 'schema_version'), (doc({}, 0), 'schema_version'),
-                (doc({}, True), 'schema_version'), (doc({}, 1.0), 'schema_version'),
-                (doc({}, '1'), 'schema_version'),
+                *((doc({}, version), 'schema_version') for version in (3, 0, True, 1.0, '1')),
                 (json.dumps({'schema_version': 1}), 'cells'), (doc([]), 'cells'),
                 (doc({'linux': []}), 'linux'),
-                (doc({'linux': {'a.py': -1}}), 'a.py'),
-                (doc({'linux': {'a.py': True}}), 'a.py'),
-                (doc({'linux': {'a.py': '3'}}), 'a.py'),
-                (doc({'linux': {'a.py': None}}), 'a.py'),
-                ('{"schema_version": 1, "cells": {"linux": {"a.py": NaN}}}', 'a.py'),
-                ('{"schema_version": 1, "cells": {"linux": {"a.py": Infinity}}}', 'a.py'),
-                ('{"schema_version": 1, "cells": {"linux": {"a.py": 1e400}}}', 'a.py'),
-                ('{"schema_version": 1, "cells": {"linux": {"a.py": 1' + '0' * 400 + '}}}',
-                 'a.py'),
+                *((doc({'linux': {'a.py': value}}), 'a.py') for value in (-1, True, '3', None)),
+                *(('{"schema_version": 1, "cells": {"linux": {"a.py": ' + value + '}}}', 'a.py')
+                  for value in ('NaN', 'Infinity', '1e400', '1' + '0' * 400)),
                 (doc({'linux': {'a.py': 1, '.\\a.py': 2}}), '.\\a.py'),
                 (doc({'linux': {'a.py': [1]}}), 'a.py'), (doc({'linux': {'a.py': 1}}, 2), 'a.py'),
                 (doc({'linux': {'a.py': []}}, 2), 'a.py'),
@@ -87,9 +80,9 @@ class LoadTest(unittest.TestCase):
 
 class RecordedListTest(unittest.TestCase):
     def test_only_an_outlier_of_a_files_list_is_appended(self):
-        # Against [8, 12] the band is 6 to 15 inclusive: 25% of the min below, of the max above.
-        for seconds, expected in ((5.9, [8, 12, 5.9]), (6.1, None), (15.1, [8, 12, 15.1]),
-                                  (14.9, None), (6.0, None), (15.0, None)):
+        # Against [8, 12] the band is 7.5 to 12.5 inclusive: 25% of the median either way.
+        for seconds, expected in ((7.4, [8, 12, 7.4]), (7.6, None), (12.6, [8, 12, 12.6]),
+                                  (12.4, None), (7.5, None), (12.5, None)):
             with self.subTest(seconds=seconds):
                 self.assertEqual(ratchet.times_moved({'a': [8, 12]}, {'a': seconds}),
                                  None if expected is None else {'a': expected})
@@ -100,6 +93,13 @@ class RecordedListTest(unittest.TestCase):
             with self.subTest(old=old, seconds=seconds):
                 self.assertEqual(ratchet.times_moved({'a': old}, {'a': seconds}),
                                  {'a': [*old, seconds]} if moved else None)
+
+    def test_a_list_held_up_by_old_slow_values_follows_a_faster_file(self):
+        values = [158.92, 111.36, 81.78, 16.32, 11.3]
+        for median in (81.78, 49.05, 16.32, 13.81):  # Each 10.2 is beyond 25% of the median.
+            self.assertEqual(statistics.median(values), median)
+            values = (ratchet.times_moved({'a': values}, {'a': 10.2}) or {})['a']
+        self.assertIsNone(ratchet.times_moved({'a': values}, {'a': 10.2}))
 
     def test_an_eleventh_value_drops_the_oldest(self):
         old = [float(index) for index in range(10, 20)]
