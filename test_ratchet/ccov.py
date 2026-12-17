@@ -1,18 +1,18 @@
-"""C and C++ line hits from gcov: the notes (.gcno) of a gcc --coverage build and the counts
-(.gcda) its tests write."""
+"""C and C++ line hits from gcov's .gcno and .gcda files, or llvm-cov's binaries and .profraw."""
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
-from typing import List, Sequence, Set, Union
+from typing import Dict, List, Sequence, Set, Union
 
 from test_ratchet import ConfigError, ghio, paths
 from test_ratchet.cobertura import Lines, merge
 
 
-def reset(profiles: Union[str, Path]) -> None:
+def reset(profiles: Union[str, Path], binaries: Sequence[str] = ()) -> None:
     """Remove the counts written before the tests."""
-    for counts in sorted(Path(profiles).rglob('*.gcda')):
+    for counts in sorted(Path(profiles).rglob('*.profraw' if binaries else '*.gcda')):
         try:
             counts.unlink()
         except OSError as error:
@@ -41,25 +41,70 @@ def _reports(output: str, profiles: Union[str, Path], repo: str,
     return reports
 
 
-def collect(repo: Union[str, Path], profiles: Union[str, Path], files: Sequence[str]) -> Lines:
-    """Hits of `files` the .gcno under `profiles` measure; a unit no test ran counts 0."""
-    notes = sorted(str(path.resolve()) for path in Path(profiles).rglob('*.gcno'))
-    if not notes:
-        raise ConfigError(f'input c-profiles {profiles} holds no .gcno file: build the sources'
-                          ' with gcc --coverage before the tests run')
+def _tool(command: List[str], profiles: Union[str, Path], reading: str) -> str:
+    """The output of `command` run in `profiles`."""
     try:
-        done = subprocess.run(['gcov', '--json-format', '--stdout', *notes], cwd=profiles,
-                              capture_output=True, text=True, check=False)
+        done = subprocess.run(command, cwd=profiles, capture_output=True, text=True, check=False)
     except OSError as error:
-        raise ConfigError(f'input c needs gcov on PATH: {error}') from None
+        raise ConfigError(f'input c needs {command[0]} on PATH: {error}') from None
     if done.returncode:
         said = done.stderr.strip()[-300:]
-        raise ConfigError(f'gcov exited {done.returncode} reading the .gcno files under'
-                          f' {profiles}: {said!r}')
+        raise ConfigError(f'{command[0]} exited {done.returncode} reading {reading}: {said!r}')
+    return done.stdout
+
+
+def _lcov(output: str, profiles: Union[str, Path], repo: str, wanted: Set[str]) -> Lines:
+    """Hits of the `wanted` files in lcov; a line repeated takes its most hits."""
+    report: Lines = {}
+    hits: Dict[int, int] = {}
+    try:
+        for line in output.splitlines():
+            if line.startswith('SF:'):
+                name = paths.repo_relative(os.path.realpath(os.path.join(profiles, line[3:])),
+                                           repo)
+                hits = report.setdefault(name, {}) if name in wanted else {}
+            elif line.startswith('DA:'):
+                number, count = (int(field) for field in line[3:].split(',')[:2])
+                hits[number] = max(count, hits.get(number, 0))
+    except ValueError as error:
+        raise ConfigError(f'llvm-cov wrote output that is not an lcov report: {error!r}') \
+            from None
+    return report
+
+
+def _llvm(repo: str, profiles: Union[str, Path], wanted: Set[str],
+          binaries: Sequence[str]) -> Lines:
+    raw = sorted(str(path.resolve()) for path in Path(profiles).rglob('*.profraw'))
+    with tempfile.TemporaryDirectory() as scratch:
+        # Without a .profraw, this one alone makes every line 0.
+        empty, merged = Path(scratch, 'empty.proftext'), Path(scratch, 'merged.profdata')
+        empty.write_text('', encoding='utf-8')
+        _tool(['llvm-profdata', 'merge', '-sparse', '-o', str(merged), str(empty), *raw],
+              profiles, f'the raw profiles under {profiles}')
+        output = _tool(['llvm-cov', 'export', '-format=lcov', f'-instr-profile={merged}',
+                        binaries[0], *(f'-object={binary}' for binary in binaries[1:])],
+                       profiles, 'the binaries input c-binaries names')
+    return _lcov(output, profiles, repo, wanted)
+
+
+def collect(repo: Union[str, Path], profiles: Union[str, Path], files: Sequence[str],
+            binaries: Sequence[str] = ()) -> Lines:
+    """Hits of `files` the .gcno under `profiles`, or the coverage mapping of `binaries`,
+    measure; a unit no test ran counts 0."""
     wanted = set(files)
-    lines = merge(_reports(done.stdout, profiles, str(repo), wanted))
+    if binaries:
+        lines = _llvm(str(repo), profiles, wanted, binaries)
+        measures = 'no binary c-binaries names'
+    else:
+        notes = sorted(str(path.resolve()) for path in Path(profiles).rglob('*.gcno'))
+        if not notes:
+            raise ConfigError(f'input c-profiles {profiles} holds no .gcno file: build the'
+                              ' sources with gcc --coverage before the tests run')
+        output = _tool(['gcov', '--json-format', '--stdout', *notes], profiles,
+                       f'the .gcno files under {profiles}')
+        lines = merge(_reports(output, profiles, str(repo), wanted))
+        measures = 'no .gcno under c-profiles'
     missed = sorted(wanted - set(lines))
     if missed:
-        ghio.warning('input c matches files no .gcno under c-profiles measures: '
-                     + ', '.join(missed))
+        ghio.warning(f'input c matches files {measures} measures: ' + ', '.join(missed))
     return lines

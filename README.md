@@ -311,8 +311,9 @@ that shard.
 | `javascript-all-files` | no | `false` | `true` also puts into `coverage-javascript.xml` each `.js`, `.mjs` or `.cjs` file `javascript` matches that the report does not hold, with every line the V8 dumps below would measure in a whole script at 0 hits, so the report measures the same files whether or not a test loads each one (see JavaScript from V8 dumps). It needs `javascript` set. |
 | `javascript-data-lines` | no | none | A Python regular expression for the lines of a page that hold data, not code, such as `const DATA = .*;`: a V8 dump entry whose source is not found once in its tracked file is also placed when it is found exactly once after every line the expression matches whole is masked on both sides, so a page built over other data counts toward the tracked page's lines (see JavaScript from V8 dumps). Blanks around the input are dropped: match indentation with `\s*`. |
 | `shell` | no | none | Newline-separated glob patterns, as in `tests`, of tracked bash scripts to measure when the tests run them. Linux only. |
-| `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data of the build the tests run (see C and C++). |
-| `c-profiles` | no | the repository root | The directory, relative to the repository root or absolute, under which the build compiled with `gcc --coverage` leaves its `.gcno` files. It needs `c`. |
+| `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data, or with `c-binaries` the LLVM raw profiles, of the build the tests run (see C and C++). |
+| `c-profiles` | no | the repository root | The directory, relative to the repository root or absolute, under which the build compiled with `gcc --coverage` leaves its `.gcno` files, or with `c-binaries` the tests write their LLVM raw profiles. It needs `c`. |
+| `c-binaries` | no | none | Newline-separated paths, relative to the repository root or absolute, of the programs and shared libraries built with `clang -fprofile-instr-generate -fcoverage-mapping`: `c` is then read from LLVM raw profiles instead of gcov (see C and C++). It needs `c`. |
 | `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it. |
 | `deadline` | no | none | Minutes after the step starts at which the tests still running are interrupted, so the shard uploads the reports they wrote (see Deadline). |
 | `name` | no | `<cell>-<i>_<N>`, or `<cell>-all` | The artifact name suffix. |
@@ -540,9 +541,27 @@ loaded is still in `coverage-c.xml`. A header's lines sum over the units that
 include it, and a line a C++ template repeats per instance takes the most hits
 of any instance. A matched file no `.gcno` measures, one the build did not
 compile with coverage or a header with no code, is left out, and a warning
-names it. LLVM's raw profiles (`-fprofile-instr-generate`) are not read, and
-GCC's `gcov` refuses the `.gcno` files clang writes, which fails the run (see
-Failure modes).
+names it. GCC's `gcov` refuses the `.gcno` files clang's `--coverage` writes,
+which fails the run (see Failure modes).
+
+With `c-binaries` also set, the build is clang's source-based coverage
+(`-fprofile-instr-generate -fcoverage-mapping`) instead, and `c-binaries` names
+each program and shared library it built with it. Before the tests run `run`
+removes every `.profraw` file under `c-profiles`, and it sets
+`LLVM_PROFILE_FILE` to `<c-profiles>/%m.profraw` for the tests, so each binary
+writes one raw profile there that every process running it adds its counts to.
+After them it merges every `.profraw` file under `c-profiles` with
+`llvm-profdata merge -sparse` and reads the binaries with `llvm-cov export
+-format=lcov`, which need LLVM's `llvm-profdata` and `llvm-cov`, of the
+compiler's version, on `PATH`. A source the build recorded with a relative path
+(`-fcoverage-compilation-dir`) is read relative to `c-profiles`, and a `%` in
+the `c-profiles` path is read by the profile runtime as a pattern, so keep it
+out. A line is measured when `llvm-cov` reports it,
+with the count it reports over every binary; a binary no test ran counts its
+lines at 0 hits. A process that runs a binary with another `LLVM_PROFILE_FILE`,
+or without the tests' environment, adds its counts only when it writes them
+under `c-profiles`. A matched file no binary measures is left out, and a warning
+names it.
 
 ### Limits
 
@@ -652,9 +671,10 @@ artifact:
 - on Linux, `shell` is set and no pattern matches a tracked file (a pattern that
   matches nothing beside patterns that do only warns);
 - `c` is set and no pattern matches a tracked file (a pattern that matches
-  nothing beside patterns that do only warns), `c-profiles` is set with `c`
-  empty, or `c` is set and `c-profiles` is not a directory, or a `.gcda` file
-  under it cannot be removed;
+  nothing beside patterns that do only warns), `c-profiles` or `c-binaries` is
+  set with `c` empty, or `c` is set and `c-profiles` is not a directory, a path
+  `c-binaries` names is not a file, or a `.gcda` file (with `c-binaries`, a
+  `.profraw` file) under `c-profiles` cannot be removed;
 - `javascript` is set and no pattern matches a tracked file, on any runner OS
   (a pattern that matches nothing beside patterns that do only warns);
 - `javascript-code-only`, `javascript-any-character` or `javascript-all-files`
@@ -678,6 +698,8 @@ than a Node one that is not JSON text, a coverage report or JUnit report that
 is not valid XML, a script `shell` matches
 that a test deleted, a `c-profiles` directory holding no `.gcno` file, a `gcov`
 that is missing, exits non-zero or writes output that is not its JSON report,
+an `llvm-profdata` or `llvm-cov` that is missing or exits non-zero, an
+`llvm-cov` report that is not lcov,
 a script whose code lines `javascript-code-only` cannot tell, a file
 `javascript-all-files` adds that is not UTF-8) does not end the run. That input's scanner reads only the
 files the report keeps (those `javascript` matches, when it is set), and
