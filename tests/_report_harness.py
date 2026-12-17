@@ -110,7 +110,8 @@ class ReportCase(unittest.TestCase):
                if not key.startswith(('TEST_RATCHET_', 'GITHUB_'))}
         summary, variables = self.runner(name, event)
         env.update(variables, GITHUB_SERVER_URL='https://github.example', GITHUB_RUN_ID='77',
-                   TEST_RATCHET_ARTIFACTS=str(self.artifacts), TEST_RATCHET_GITHUB_TOKEN='tok')
+                   TEST_RATCHET_ARTIFACTS=str(self.artifacts), TEST_RATCHET_GITHUB_TOKEN='tok',
+                   TEST_RATCHET_PAUSES='')  # one try each: a test opts into retries
         env.update({f'TEST_RATCHET_{key.upper()}': value for key, value in inputs.items()},
                    **(environ or {}))
         result = subprocess.run([sys.executable, '-I', str(MAIN)], cwd=self.repo, env=env,
@@ -148,7 +149,7 @@ class ReportCase(unittest.TestCase):
             result = run_action(
                 'report', {'github-token': 'tok', 'base-ref': self.base, 'run-id': '77', **inputs},
                 self.repo, 'python3', tools=('mktemp', 'bash', 'sleep', 'rm', 'mkdir', 'ls', 'cut'),
-                runner_env={**variables, **(environ or {})})
+                runner_env={**variables, 'TEST_RATCHET_PAUSES': '', **(environ or {})})
         return result, summary.read_text(encoding='utf-8'), slept.read_text().splitlines()
 
     def body(self, base, floor='70.0', verdict='pass', shown='71.4'):

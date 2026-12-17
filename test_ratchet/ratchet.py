@@ -11,7 +11,7 @@ from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from test_ratchet import ConfigError, collect, ghio, junit, report, times
+from test_ratchet import ConfigError, collect, ghio, junit, pauses, report, times, wait
 
 SUBJECT = 'chore(ratchet): update the test-ratchet records'
 BOT_NAME = 'github-actions[bot]'
@@ -179,6 +179,17 @@ def _git(where: Path, *args: str, data: Optional[bytes] = None,
                           capture_output=True, check=False)
 
 
+def retried(what: str, *args: str, repo: Path,
+            env: Optional[Dict[str, str]] = None) -> 'subprocess.CompletedProcess[bytes]':
+    """`git <args>` in `repo`, tried again after each pause while it fails."""
+    for pause in pauses():
+        done = _git(repo, *args, env=env)
+        if not done.returncode or pause is None:
+            return done
+        wait(pause, what, done.stderr.decode(errors='replace').strip())
+    raise AssertionError('pauses() ends with None')
+
+
 def _out(done: 'subprocess.CompletedProcess[bytes]') -> str:
     if done.returncode:
         raise ConfigError(f'git {done.args[3]} failed: {done.stderr.decode(errors="replace")}')
@@ -241,8 +252,8 @@ def _push(files: Dict[str, str], branch: str, sha: str, key: str) -> int:
             _out(_git(Path(scratch), 'init', '-q', '--bare', str(repo), env=env))
 
             def tip() -> str:
-                _out(_git(repo, 'fetch', '-q', '--no-tags', '--depth=1', remote,
-                          f'refs/heads/{branch}', env=env))
+                _out(retried(f'fetching {branch}', 'fetch', '-q', '--no-tags', '--depth=1', remote,
+                             f'refs/heads/{branch}', repo=repo, env=env))
                 return _out(_git(repo, 'rev-parse', 'FETCH_HEAD', env=env))
 
             fetched = tip()
@@ -256,13 +267,19 @@ def _push(files: Dict[str, str], branch: str, sha: str, key: str) -> int:
                           f'100644,{blob},{name}', env=env))
             tree = _out(_git(repo, 'write-tree', env=env))
             commit = _out(_git(repo, 'commit-tree', tree, '-p', sha, '-m', SUBJECT, env=env))
-            pushed = _git(repo, 'push', '-q', remote, f'{commit}:refs/heads/{branch}', env=env)
-            if not pushed.returncode:
-                print(f'test-ratchet report: pushed the records commit {commit} to {branch}')
-                return 0
-            now = tip()
-            if now != sha:
-                return _moved_past(sha, branch, now)
+            for pause in pauses():
+                pushed = _git(repo, 'push', '-q', remote, f'{commit}:refs/heads/{branch}',
+                              env=env)
+                # A push whose answer was lost can have landed: the tip then is its commit.
+                now = tip() if pushed.returncode else commit
+                if now == commit:
+                    print(f'test-ratchet report: pushed the records commit {commit} to {branch}')
+                    return 0
+                if now != sha:
+                    return _moved_past(sha, branch, now)
+                if pause is not None:
+                    wait(pause, f'the records push to {branch}',
+                         pushed.stderr.decode(errors='replace').strip())
             print(f'test-ratchet report: the records push was refused while {branch} stood still'
                   f' at {sha}: {pushed.stderr.decode(errors="replace").strip()}', file=sys.stderr)
             return 1

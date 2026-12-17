@@ -98,7 +98,7 @@ class RecordRuleTest(unittest.TestCase):
                                   Decimal(0), Decimal(0), 'coverage.python')
 
 
-class RatchetTest(unittest.TestCase):
+class RecordsCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if AGENT is None:
@@ -135,14 +135,18 @@ class RatchetTest(unittest.TestCase):
                             f'exec "{AGENT}" "$@"\n'.encode())
         wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
         # Every git call is logged with whether it saw a secret; a race file moves main once,
-        # just before the push is built.
-        self.calls, self.race = self.scratch / 'git.log', self.scratch / 'race'
+        # just before the push is built; a lost file fails one push after it lands, and a
+        # fail-<command> file fails that git command once.
+        self.calls, self.race, self.lost = (self.scratch / n for n in ('git.log', 'race', 'lost'))
         (bin_dir / 'git').write_bytes((
             '#!/bin/sh\necho "${TEST_RATCHET_PUSH_KEY:+key}${TEST_RATCHET_GITHUB_TOKEN:+token}call"'
             f' >> "{self.calls}"\n'
             f'if [ -f "{self.race}" ] && [ "$3 $4" = "rev-parse FETCH_HEAD" ]; then\n'
             f'  "{GIT}" -C "{self.repo}" push -q "{self.remote}" "$(cat "{self.race}"):'
-            f'refs/heads/main" && rm "{self.race}"\nfi\nexec "{GIT}" "$@"\n').encode())
+            f'refs/heads/main" && rm "{self.race}"\nfi\n'
+            f'if [ -f "{self.lost}" ] && [ "$3" = push ]; then\n'
+            f'  rm "{self.lost}" && "{GIT}" "$@"; exit 1\nfi\n'
+            f'rm "{self.scratch}/fail-$3" 2>/dev/null && exit 1\nexec "{GIT}" "$@"\n').encode())
         (bin_dir / 'git').chmod(0o755)
         self.path = f'{bin_dir}{os.pathsep}{os.environ["PATH"]}'
 
@@ -171,7 +175,7 @@ class RatchetTest(unittest.TestCase):
                    GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, HOME=str(self.scratch),
                    TEST_RATCHET_ARTIFACTS=str(self.artifacts), TEST_RATCHET_TIMES=TIMES,
                    TEST_RATCHET_PUSH_REMOTE=str(self.remote), TEST_RATCHET_PUSH_KEY=self.key,
-                   RUNNER_TEMP=str(self.runner_temp))
+                   RUNNER_TEMP=str(self.runner_temp), TEST_RATCHET_PAUSES='')
         env.update({key if key.startswith('GITHUB_') else f'TEST_RATCHET_{key.upper()}': value
                     for key, value in inputs.items()})
         result = subprocess.run([sys.executable, '-I', str(MAIN)], cwd=self.repo, env=env,
@@ -188,6 +192,8 @@ class RatchetTest(unittest.TestCase):
         self.assertEqual((self.repo / THRESHOLDS).read_bytes(), dumped(DOCUMENT))
         self.assertEqual((self.repo / TIMES).read_bytes(), dumped(RECORDED_TIMES))
 
+
+class RatchetTest(RecordsCase):
     def test_a_raise_commits_both_files_on_github_sha_with_other_keys_kept(self):
         # Only the first shard's tests reached JavaScript: the other contributes no report.
         self.shards(javascript=lines(10, 10, 'web/a.js'))

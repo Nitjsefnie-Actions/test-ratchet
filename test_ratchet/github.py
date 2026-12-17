@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Any, List, Optional, Tuple
 
-from test_ratchet import ConfigError
+from test_ratchet import ConfigError, pauses, wait
 
 FAILURES = (OSError, http.client.HTTPException)
 NEXT = re.compile(r'<([^<>]+)>;\s*rel="next"')
@@ -21,12 +21,38 @@ class ApiError(ConfigError):
         self.status = status
 
 
+class Fault(ConfigError):
+    """No answer; `delivered` when GitHub may have got the request."""
+
+    def __init__(self, message: str, delivered: bool) -> None:
+        super().__init__(message)
+        self.delivered = delivered
+
+
+def transient(method: str, error: ConfigError) -> bool:
+    """Whether to try again: never a POST GitHub may have acted on, which would repeat it."""
+    if isinstance(error, ApiError):
+        return error.status == 429 or (error.status >= 500 and method != 'POST')
+    return isinstance(error, Fault) and not (error.delivered and method == 'POST')
+
+
 class Client:
-    def __init__(self, token: str) -> None:
+    def __init__(self, token: str, retried: bool = True) -> None:
         self.token = token
+        self.retried = retried
         self.base = (os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
 
     def _open(self, method: str, url: str, body: Any = None) -> Tuple[bytes, str]:
+        for pause in pauses() if self.retried else [None]:
+            try:
+                return self._once(method, url, body)
+            except ConfigError as error:
+                if pause is None or not transient(method, error):
+                    raise
+                wait(pause, f'GitHub API {method} {url}', str(error))
+        raise AssertionError('pauses() ends with None')
+
+    def _once(self, method: str, url: str, body: Any) -> Tuple[bytes, str]:
         request = urllib.request.Request(
             url, method=method, data=None if body is None else json.dumps(body).encode(),
             headers={'Accept': 'application/vnd.github+json', 'Cache-Control': 'no-cache',
@@ -45,7 +71,9 @@ class Client:
                 detail = str(cut)
             raise ApiError(method, url, error.code, detail) from None
         except FAILURES as error:
-            raise ConfigError(f'GitHub API {method} {url} failed: {error}') from None
+            # URLError: raised only while connecting or sending.
+            raise Fault(f'GitHub API {method} {url} failed: {error}',
+                        not isinstance(error, urllib.error.URLError)) from None
 
     def _send(self, method: str, url: str, body: Any = None) -> Tuple[Any, Optional[str]]:
         data, link = self._open(method, url, body)
