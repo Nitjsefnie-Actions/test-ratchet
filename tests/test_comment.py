@@ -257,11 +257,13 @@ class CommentTest(ReportCase):
                 self.assertIn(named, result.stderr)
                 # Only the measurement's own refusal leaves no totals to show.
                 self.assertEqual('| python | 5 / 7 |' in summary, 'names no commit' not in named)
-        with mock.patch.dict(os.environ, {'GITHUB_API_URL': 'http://127.0.0.1:9'}):
+        with mock.patch.dict(os.environ, {'GITHUB_API_URL': 'http://127.0.0.1:9',
+                                          'TEST_RATCHET_PAUSES': ''}):
             with self.assertRaisesRegex(ConfigError, 'GET http://127.0.0.1:9/x failed'):
                 github.Client('tok').call('GET', 'x')
         self.api.routes = {('GET', '/x'): answer({}, 503)}
-        with mock.patch.dict(os.environ, {'GITHUB_API_URL': self.api.url, 'no_proxy': '*'}):
+        with mock.patch.dict(os.environ, {'GITHUB_API_URL': self.api.url, 'no_proxy': '*',
+                                          'TEST_RATCHET_PAUSES': ''}):
             for cut in (ConnectionResetError('reset'), github.http.client.IncompleteRead(b'')):
                 with mock.patch('http.client.HTTPResponse.read', side_effect=cut):
                     with self.assertRaisesRegex(github.ApiError, f'/x answered 503: {cut!s:.5}'):
@@ -284,6 +286,42 @@ class CommentTest(ReportCase):
         result, _ = self.report('pull_request', EVENT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('No coverage was merged.', self.comments[0]['body'])
+
+    def test_a_transient_fault_is_tried_again_a_post_only_where_github_did_not_act(self):
+        tries = []
+
+        def flaky(status, fails):
+            return lambda _body: (tries.append(status) or (status, {}, {})) \
+                if len(tries) < fails else (200, {'ok': 1}, {})
+
+        reset = mock.patch('http.client.HTTPConnection.getresponse',
+                           side_effect=ConnectionResetError('reset'))
+        with mock.patch.dict(os.environ, {'GITHUB_API_URL': self.api.url, 'no_proxy': '*',
+                                          'TEST_RATCHET_PAUSES': '0 0 0'}):
+            for method, status, fails, tried in (
+                    ('GET', 503, 2, 3), ('PATCH', 502, 2, 3), ('POST', 429, 2, 3),
+                    ('GET', 500, 9, 4), ('POST', 503, 2, 1), ('GET', 404, 2, 1)):
+                with self.subTest(method=method, status=status, fails=fails):
+                    tries.clear()
+                    self.api.routes = {(method, '/x'): flaky(status, fails)}
+                    try:
+                        self.assertEqual(github.Client('tok').call(method, 'x'), {'ok': 1})
+                    except github.ApiError as error:
+                        self.assertEqual((error.status, tried), (status, len(tries)))
+                    self.assertEqual(len(self.api.requests), tried)
+                    self.api.requests.clear()
+            # Reset before any answer: GitHub may have acted on it, so a POST is not sent again.
+            self.api.routes = {(method, '/x'): answer({}) for method in ('GET', 'POST')}
+            for method, tried in (('GET', 4), ('POST', 1)):
+                with self.subTest(method=method), reset as answered:
+                    self.assertRaisesRegex(ConfigError, 'failed: reset', github.Client('tok').call,
+                                           method, 'x')
+                self.assertEqual(answered.call_count, tried)
+            # Refused before it was sent: every method is tried again.
+            with mock.patch.dict(os.environ, {'GITHUB_API_URL': 'http://127.0.0.1:9'}), \
+                    mock.patch('time.sleep') as slept:
+                self.assertRaises(ConfigError, github.Client('tok').call, 'POST', 'x')
+            self.assertEqual(slept.call_count, 3)
 
     def test_a_next_page_outside_the_api_is_refused(self):
         # A host that merely starts with the API's host is another host.
@@ -421,8 +459,10 @@ class CommentTest(ReportCase):
                 ('it alone', [listed(self.upload(6, 'test-ratchet-x', b'{}'))], 2, absent),
                 ('only one', [listed(self.shard(12, '9/2'))], 2, '(the only artifact downloaded)')):
             with self.subTest(name):
+                # Pauses that would let the client try again: the download repeats only whole.
                 result, summary, slept = self.action(
-                    {}, listing=lambda body, left=iter(answers): next(left)(body))
+                    {}, listing=lambda body, left=iter(answers): next(left)(body),
+                    environ={'TEST_RATCHET_PAUSES': '0 0'})
                 self.assertEqual((result.returncode, slept), (status, [
                     f'{pause} drwx------' for pause in (5, 10, 20, 40)][:len(answers) - 1]),
                     result.stdout + result.stderr)

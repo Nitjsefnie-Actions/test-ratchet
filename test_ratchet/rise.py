@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from test_ratchet import ConfigError, collect, ghio, report, times
 from test_ratchet.comment import Target, _event
 from test_ratchet.ratchet import _default_branch, _git, _number, amounts, implied_floor, \
-    percentage
+    percentage, retried
 
 Thresholds = Tuple[report.Records, Dict[str, Decimal]]
 
@@ -74,8 +74,8 @@ def _head(repo: Path, sha: str, number: Any, token: str) -> str:
     env = dict(os.environ, GIT_CONFIG_COUNT='2', GIT_CONFIG_KEY_0=key, GIT_CONFIG_VALUE_0='',
                GIT_CONFIG_KEY_1=key, GIT_CONFIG_VALUE_1=f'AUTHORIZATION: basic {secret}')
     ref = f'refs/pull/{number}/head'
-    done = _git(repo, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', ref,
-                env=env)
+    done = retried(f"fetching origin's {ref}", 'fetch', '--quiet', '--no-tags',
+                   '--no-recurse-submodules', 'origin', ref, repo=repo, env=env)
     if done.returncode:
         raise ConfigError(f"the pull request's head {sha} is not in the checkout, and fetching"
                           f" origin's {ref} failed: {done.stderr.decode(errors='replace')}")

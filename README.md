@@ -885,8 +885,10 @@ When a value changed, both files are committed as one commit,
 - a run whose head commit is that records commit commits nothing;
 - when the branch has moved past `github.sha`, nothing is pushed and the step
   passes with a notice; the next push records again;
-- when the push is refused while the branch still stands at `github.sha`, the
-  step fails;
+- when the push fails while the branch still stands at `github.sha`, it is
+  tried again after pauses of 5, 10, 20 and 40 s, the branch read again after
+  each failure, and the step fails when the last try fails too; a failed push
+  whose commit the branch then holds passes;
 - without `push-key` the new values go to the job summary and nothing is
   committed.
 
@@ -1020,7 +1022,11 @@ fault:
   of one runner in one cell disagree on the shard count, or two are the same
   shard; the job summary names it;
 - `github-token` is empty, a request to the GitHub API fails, or the API answers
-  an error other than a refused comment write;
+  an error other than a refused comment write. A request that got no answer, or
+  was answered 429 or 5xx, is first tried again after pauses of 5, 10, 20 and
+  40 s, a `POST` (a new comment or check run) only when it was answered 429 or
+  never sent whole, since GitHub may have acted on it; the artifact download's
+  requests are not, as the whole download repeats;
 - the last repeat of the download fails: an artifact's name is not one
   `upload-artifact` accepts, its digest is not the one the API lists, or it
   cannot be unpacked;
@@ -1036,10 +1042,10 @@ fault:
 - with `records-only-rise` or `gate-raised-floors`, either file compared is not
   of the shape above, the pull request's head or base names no commit (a head
   the checkout lacks is first fetched from `origin`, and refused when the fetch
-  fails or brings another commit), or the head and the base have no merge base
-  in the checkout; with `records-only-rise`, also a `measured` in either file
-  is not a number from 0 to 100, or `github.sha` or the push's previous tip
-  names no commit.
+  still fails after the same pauses or brings another commit), or the head and
+  the base have no merge base in the checkout; with `records-only-rise`, also a
+  `measured` in either file is not a number from 0 to 100, or `github.sha` or
+  the push's previous tip names no commit.
 
 On a `workflow_run` event without `workflow-run-gate` these end with status 0
 instead, as the fork section says: no artifact downloaded, a gated cell no

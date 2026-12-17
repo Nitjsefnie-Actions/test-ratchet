@@ -46,7 +46,7 @@ def fetch(client: github.Client, repo: str, item: Dict[str, Any], folder: Path) 
 
 def main() -> int:
     root, repo = Path(env_input('ARTIFACTS')), os.environ.get('GITHUB_REPOSITORY', '')
-    client = github.Client(env_input('GITHUB_TOKEN'))
+    client = github.Client(env_input('GITHUB_TOKEN'), retried=False)
     try:
         found = latest(client.pages(f'repos/{repo}/actions/runs/{env_input("RUN_ID")}/artifacts'
                                     '?per_page=100', 'artifacts'))
