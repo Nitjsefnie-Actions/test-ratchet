@@ -86,10 +86,10 @@ class RecordedListTest(unittest.TestCase):
             with self.subTest(seconds=seconds):
                 self.assertEqual(ratchet.times_moved({'a': [8, 12]}, {'a': seconds}),
                                  None if expected is None else {'a': expected})
-        # Where 25% is under a second, the second decides; 4.4 - 3.3 is 25% exactly, not in float.
+        # Where 25% is under a second, the second decides; exactly 25% (3.3, 4.17) is not in float.
         for old, seconds, moved in (([2.0], 3.05, True), ([2.0], 2.95, False), ([2.0], 3.0, False),
                                     ([2.0], 0.95, True), ([2.0], 1.05, False), ([2.0], 1.0, False),
-                                    ([4.4], 3.3, False)):
+                                    ([4.4], 3.3, False), ([4.0, 7.12], 4.17, False)):
             with self.subTest(old=old, seconds=seconds):
                 self.assertEqual(ratchet.times_moved({'a': old}, {'a': seconds}),
                                  {'a': [*old, seconds]} if moved else None)
