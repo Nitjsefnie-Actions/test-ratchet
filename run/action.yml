@@ -59,6 +59,10 @@ inputs:
     description: Extra arguments for the runner, split as shell words and placed after the action's own, so -n 0 overrides pytest's worker count; vitest refuses a second --config, --dir or coverage option the action sets. Runner node refuses it.
     required: false
     default: ''
+  deadline:
+    description: Minutes after the step starts at which run interrupts the tests still running, and kills them 30 s later, so the reports they wrote are uploaded and the shard is reported cut. Set it below the step's timeout-minutes by the time the coverage conversion and upload take. Empty sets none.
+    required: false
+    default: ''
   name:
     description: The artifact name suffix. Default is <cell>-<i>_<N>, or <cell>-all without a shard.
     required: false
@@ -91,8 +95,10 @@ runs:
         TEST_RATCHET_C: ${{ inputs.c }}
         TEST_RATCHET_C_PROFILES: ${{ inputs.c-profiles }}
         TEST_RATCHET_ARGS: ${{ inputs.args }}
+        TEST_RATCHET_DEADLINE: ${{ inputs.deadline }}
         TEST_RATCHET_NAME: ${{ inputs.name }}
       run: |
+        SECONDS=0  # bash would carry on from a SECONDS in the environment
         # The consumer's own interpreter: no setup-python, so its PATH is untouched.
         if command -v python3 >/dev/null 2>&1; then
           TEST_RATCHET_PYTHON=python3
@@ -104,7 +110,8 @@ runs:
           bash "$GITHUB_ACTION_PATH/../.github/scripts/retry.sh" "$TEST_RATCHET_PYTHON" -m pip install \
             --disable-pip-version-check --require-hashes --only-binary=:all: -r "$GITHUB_ACTION_PATH/../requirements-test.txt"
         fi
-        "$TEST_RATCHET_PYTHON" -I "$GITHUB_ACTION_PATH/main.py"
+        # SECONDS counts from the step's start, which input deadline is measured from.
+        TEST_RATCHET_ELAPSED=$SECONDS "$TEST_RATCHET_PYTHON" -I "$GITHUB_ACTION_PATH/main.py"
     # The driver exits 0 whenever the tests ran, passing or failing, so this uploads both.
     # The artifact client does not retry a timed-out request, so a failed upload runs once more
     # after a pause, replacing the artifact the failed try may already have created.

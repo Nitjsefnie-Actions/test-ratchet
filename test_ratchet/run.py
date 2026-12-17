@@ -1,13 +1,17 @@
 """The `run` sub-action: one shard's tests under coverage, written as the artifact `report`
 reads."""
+import contextlib
 import json
+import math
 import os
 import platform
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path, PurePath
 from typing import Dict, List, Mapping, Optional, Tuple
 from urllib.parse import quote
@@ -122,7 +126,10 @@ async function* junit(events) {
 }
 // Failed until a summary says otherwise, so a Node without test:summary fails closed.
 process.exitCode = 1;
-const stream = run({ files: JSON.parse(readFileSync(list, 'utf-8')) });
+// Input deadline's interrupt ends the run as a whole, so the report is still complete XML.
+const stop = new AbortController();
+for (const name of ['SIGINT', 'SIGBREAK']) process.once(name, () => stop.abort());
+const stream = run({ files: JSON.parse(readFileSync(list, 'utf-8')), signal: stop.signal });
 // node --test's status, from the last summary, the whole run's: a failing todo test fires
 // test:fail and fails nothing.
 stream.on('test:summary', (summary) => { process.exitCode = summary.success ? 0 : 1; });
@@ -134,12 +141,72 @@ REFUSED = {'source': 'input javascript narrows its coverage report',
            'args': "it takes no options and runs exactly the shard's files"}
 
 
+GRACE = 30  # seconds interrupted tests get to write their reports before they are killed
+
+
 class Missing(Exception):
     """A package the runner needs is not installed: the run fails (exit 1) naming it."""
 
 
 def _input(name: str) -> str:
     return os.environ.get(f'TEST_RATCHET_{name}', '').strip()
+
+
+class Deadline:
+    """Input deadline: the time the tests still running are interrupted, so the reports they wrote
+    are uploaded before the step's own limit ends every step of the action at once."""
+
+    def __init__(self) -> None:
+        self.minutes = _input('DEADLINE')
+        self.at: Optional[float] = None
+        self.cut = False
+        if self.minutes:
+            try:
+                minutes = float(self.minutes)
+            except ValueError:
+                minutes = math.nan
+            if not 0 < minutes < math.inf:
+                raise ConfigError('input deadline must be a positive number of minutes, got'
+                                  f' {self.minutes!r}')
+            # The step's shell counts its own seconds from when the step started.
+            started = time.monotonic() - float(os.environ.get('TEST_RATCHET_ELAPSED') or 0)
+            self.at = started + minutes * 60
+
+    def run(self, command: List[str], repo: Path, env: Mapping[str, str]) -> int:
+        """The tests' exit status, `command` run in its own process group when a deadline is set,
+        interrupted at it and killed GRACE seconds later."""
+        if self.at is None:
+            return subprocess.run(command, cwd=repo, env=env, check=False).returncode
+        if time.monotonic() >= self.at:
+            self.cut = True
+            return 1
+        if sys.platform == 'win32':
+            tests = subprocess.Popen(command, cwd=repo, env=env,
+                                     creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            tests = subprocess.Popen(command, cwd=repo, env=env, start_new_session=True)
+        with tests:
+            try:
+                return tests.wait(timeout=self.at - time.monotonic())
+            except subprocess.TimeoutExpired:
+                self.cut = True
+            print(f'test-ratchet run: input deadline {self.minutes} reached, interrupting the'
+                  ' tests', flush=True)
+            if sys.platform == 'win32':
+                tests.send_signal(signal.CTRL_BREAK_EVENT)  # pylint: disable=no-member
+            else:
+                os.killpg(tests.pid, signal.SIGINT)
+            try:
+                returncode = tests.wait(timeout=GRACE)
+            except subprocess.TimeoutExpired:
+                # shortcut: on Windows this ends the runner's process alone, not its children.
+                tests.kill()
+                returncode = tests.wait()
+        if sys.platform != 'win32':
+            # Children that outlived the runner would compete with the conversion and upload.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(tests.pid, signal.SIGKILL)
+        return returncode
 
 
 def _cell(version: str) -> str:
@@ -153,7 +220,7 @@ def _cell(version: str) -> str:
 def child_env(added: Mapping[str, str]) -> Dict[str, str]:
     """This step's environment without the measurers a parent armed, plus `added`."""
     env = {key: value for key, value in os.environ.items()
-           if key not in MEASURERS and not key.startswith('COV_CORE_')}
+           if key not in (*MEASURERS, 'TEST_RATCHET_ELAPSED') and not key.startswith('COV_CORE_')}
     if os.name == 'nt':
         # Set by the step's Git Bash; with it, the <msystem>\bin git leaves Git's tools off PATH.
         env.pop('MSYSTEM', None)
@@ -219,7 +286,7 @@ def vitest_config(repo: PurePath, base: Optional[PurePath], package: PurePath,
 
 
 def _vitest(repo: Path, files: List[str], work: Path, env: Mapping[str, str],
-            node: Tuple[str, str, str]) -> Tuple[int, Path, str]:
+            node: Tuple[str, str, str], deadline: Deadline) -> Tuple[int, Path, str]:
     base = next((repo / name for name in VITEST_CONFIGS if (repo / name).is_file()), None)
     (work / 'vitest.config.mjs').write_text(
         vitest_config(repo, base, Path(node[1]), files, work / 'refused'), encoding='utf-8')
@@ -231,7 +298,7 @@ def _vitest(repo: Path, files: List[str], work: Path, env: Mapping[str, str],
                '--reporter=default', '--reporter=junit',
                f'--outputFile.junit={work / "junit.xml"}', *extra]
     print('test-ratchet run: ' + shlex.join(command), flush=True)
-    returncode = subprocess.run(command, cwd=repo, env=env, check=False).returncode
+    returncode = deadline.run(command, repo, env)
     if (work / 'refused').exists():
         raise ConfigError((work / 'refused').read_text(encoding='utf-8'))
     if not (work / 'junit.xml').exists():
@@ -245,8 +312,8 @@ def _vitest(repo: Path, files: List[str], work: Path, env: Mapping[str, str],
     return returncode, report / 'cobertura-coverage.xml', ''
 
 
-def _pytest(repo: Path, files: List[str], work: Path,
-            env: Mapping[str, str]) -> Tuple[int, Path, str]:
+def _pytest(repo: Path, files: List[str], work: Path, env: Mapping[str, str],
+            deadline: Deadline) -> Tuple[int, Path, str]:
     extra = _args()
     sources = _listed('SOURCE')
     (work / 'files.txt').write_text(''.join(path + '\n' for path in files), encoding='utf-8')
@@ -265,7 +332,7 @@ def _pytest(repo: Path, files: List[str], work: Path,
     env = dict(env, COVERAGE_FILE=str(work / '.coverage'),
                COVERAGE_FORCE_CONFIG=str(work / 'patch.ini'))
     print('test-ratchet run: ' + shlex.join(command), flush=True)
-    returncode = subprocess.run(command, cwd=repo, env=env, check=False).returncode
+    returncode = deadline.run(command, repo, env)
     ignored = work / 'files.txt.ignored'
     if ignored.is_file():
         names = ', '.join(ignored.read_text(encoding='utf-8').splitlines())
@@ -274,15 +341,15 @@ def _pytest(repo: Path, files: List[str], work: Path,
     return returncode, work / 'coverage.xml', FAILURES.get(returncode, '')
 
 
-def _node_test(repo: Path, files: List[str], work: Path,
-               env: Mapping[str, str]) -> Tuple[int, Path, str]:
+def _node_test(repo: Path, files: List[str], work: Path, env: Mapping[str, str],
+               deadline: Deadline) -> Tuple[int, Path, str]:
     (work / 'files.json').write_text(json.dumps([str(repo / path) for path in files]),
                                      encoding='utf-8')
     (work / 'node-test.mjs').write_text(NODE_TEST, encoding='utf-8')
     command = ['node', str(work / 'node-test.mjs'), str(work / 'files.json'),
                str(work / 'junit.xml')]
     print('test-ratchet run: ' + shlex.join(command), flush=True)
-    returncode = subprocess.run(command, cwd=repo, env=env, check=False).returncode
+    returncode = deadline.run(command, repo, env)
     if (work / 'junit.xml').is_file():
         return returncode, work / 'coverage.xml', ''
     # Not even the report's first line: no test ran, whatever node's status.
@@ -315,6 +382,7 @@ def run() -> None:
     except re.error as error:
         raise ConfigError(f'input javascript-data-lines is not a regular expression: {error}') \
             from None
+    deadline = Deadline()
     repo = repository_root()
     node = _node(repo, runner) if runner != 'pytest' else None
     cell = _cell(node[0] if node else platform.python_version())
@@ -354,9 +422,9 @@ def run() -> None:
               flush=True)
         env = child_env(added)
         returncode, report, meaning = (
-            _pytest(repo, files, work, env) if node is None
-            else _vitest(repo, files, work, env, node) if runner == 'vitest'
-            else _node_test(repo, files, work, env))
+            _pytest(repo, files, work, env, deadline) if node is None
+            else _vitest(repo, files, work, env, node, deadline) if runner == 'vitest'
+            else _node_test(repo, files, work, env, deadline))
     finally:
         shellcov.disarm()
     unread: List[str] = []
@@ -392,9 +460,11 @@ def run() -> None:
                                                 encoding='utf-8')
         except ConfigError as error:
             unread.append(str(error))
-    passed = returncode == 0 and not unread
-    failed = [] if returncode == 0 else [
-        meaning or 'the tests failed: their reports are in the uploaded artifact']
+    passed = returncode == 0 and not unread and not deadline.cut
+    failed = [f'the shard was cut at input deadline {deadline.minutes} minutes, its tests'
+              ' unfinished: the reports they wrote by then are in the uploaded artifact'] \
+        if deadline.cut else [] if returncode == 0 else [
+            meaning or 'the tests failed: their reports are in the uploaded artifact']
     manifest = {'schema_version': 1, 'runner': runner, 'cell': cell, 'shard': shard,
                 'files': files, 'passed': passed}
     (artifact / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n',
