@@ -73,6 +73,9 @@
         18.46,
         74.59
       ],
+      "tests/test_records_retry.py": [
+        5.07
+      ],
       "tests/test_report.py": [
         15.44,
         23.69,
@@ -89,6 +92,9 @@
       "tests/test_run.py": [
         48.27,
         77.17
+      ],
+      "tests/test_run_deadline.py": [
+        37.87
       ],
       "tests/test_run_node.py": [
         6.08,
@@ -134,7 +140,8 @@
         3.04
       ],
       "tests/test_ccov.py": [
-        7.73
+        7.73,
+        9.99
       ],
       "tests/test_cobertura.py": [
         0.04
@@ -183,6 +190,9 @@
         14.71,
         18.7
       ],
+      "tests/test_records_retry.py": [
+        1.55
+      ],
       "tests/test_report.py": [
         28.55,
         43.27,
@@ -196,11 +206,15 @@
         89.3,
         44.17
       ],
+      "tests/test_run_deadline.py": [
+        37.65
+      ],
       "tests/test_run_node.py": [
         6.41,
         8.58,
         4.8,
-        11.29
+        11.29,
+        14.23
       ],
       "tests/test_run_vitest.py": [
         35.0,
@@ -269,7 +283,8 @@
         0.01
       ],
       "tests/test_junit.py": [
-        2.52
+        2.52,
+        3.66
       ],
       "tests/test_plan.py": [
         9.5,
@@ -282,6 +297,9 @@
       "tests/test_records.py": [
         15.76,
         9.74
+      ],
+      "tests/test_records_retry.py": [
+        1.77
       ],
       "tests/test_report.py": [
         25.53,
@@ -296,10 +314,14 @@
         56.54,
         42.38
       ],
+      "tests/test_run_deadline.py": [
+        37.05
+      ],
       "tests/test_run_node.py": [
         8.11,
         5.65,
-        10.48
+        10.48,
+        15.57
       ],
       "tests/test_run_vitest.py": [
         41.01,
