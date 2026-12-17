@@ -403,6 +403,13 @@ def run() -> None:
         raise ConfigError('input c-profiles needs input c to name the sources')
     if sources and not profiles.is_dir():
         raise ConfigError(f'input c-profiles {profiles} is not a directory')
+    binaries = [str(repo / line.strip()) for line in _input('C_BINARIES').splitlines()
+                if line.strip()]
+    if binaries and not sources:
+        raise ConfigError('input c-binaries needs input c to name the sources')
+    for binary in binaries:
+        if not os.path.isfile(binary):
+            raise ConfigError(f'input c-binaries {binary} is not a file')
     name = _input('NAME') or f'{cell}-{shard.replace("/", "_") if shard else "all"}'
     top = Path(tempfile.mkdtemp(prefix='test-ratchet-run-', dir=temp))
     artifact, work = top / 'artifact', top / 'work'
@@ -417,7 +424,10 @@ def run() -> None:
                               'shell') if armed else []
         added.update(armed)
         if sources:
-            ccov.reset(profiles)
+            ccov.reset(profiles, binaries)
+        if binaries:
+            # %m: one profile per binary, which each process merges its counts into.
+            added['LLVM_PROFILE_FILE'] = str(profiles / '%m.profraw')
         print(f'test-ratchet run: cell {cell}, shard {shard or "all"}: ' + ', '.join(files),
               flush=True)
         env = child_env(added)
@@ -450,7 +460,7 @@ def run() -> None:
         unread.append(str(error))
     try:
         _write(artifact / 'coverage-c.xml',
-               ccov.collect(repo, profiles, sources) if sources else {})
+               ccov.collect(repo, profiles, sources, binaries) if sources else {})
     except ConfigError as error:
         unread.append(str(error))
     # vitest creates its report as it starts, so a run that dies early leaves it empty.
