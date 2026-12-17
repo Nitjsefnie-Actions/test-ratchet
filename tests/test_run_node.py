@@ -118,17 +118,28 @@ class NodeRunTest(Fixtures):
                 self.assertEqual(cases(artifact / 'junit.xml'),
                                  [(f'tests/{file}.test.mjs', *case) for file, *case in expected])
 
-    def test_a_failed_upload_runs_once_more_and_a_second_failure_fails_the_action(self):
+    def test_a_failed_upload_runs_once_more_replacing_it_and_a_second_failure_fails(self):
         passing, failing = (self.project({'tests/x.mjs': js}) for js in (one('x'), b'throw 1;\n'))
+        sleep = self.scratch / 'bin' / 'sleep'
+        sleep.parent.mkdir()
+        sleep.write_text(f'#!/bin/sh\necho "$@" >> {self.scratch / "slept"}\n', encoding='utf-8')
+        sleep.chmod(0o755)
         for name, repo, failures, expected in (('a', passing, 0, (0, 1, 'true')),
                                                ('b', passing, 1, (0, 2, 'true')),
                                                ('c', failing, 1, (1, 2, 'false')),
                                                ('d', passing, 2, (1, 2, 'true'))):
             with self.subTest(name):
+                (self.scratch / 'slept').write_text('', encoding='utf-8')
                 upload = functools.partial(flaky, self, calls := [], failures)
-                result = self.run_node(repo, upload=upload, name=name)
+                with mock.patch.dict(os.environ, PATH=f'{sleep.parent}:{os.environ["PATH"]}'):
+                    result = self.run_node(repo, upload=upload, name=name,
+                                           tools=('node', 'bash', 'sleep'))
                 self.assertEqual((result.returncode, len(calls), result.outputs['passed']),
                                  expected, result.stdout + result.stderr)
+                self.assertEqual([call.get('overwrite') for call in calls],
+                                 [None, 'true'][:len(calls)])
+                self.assertEqual((self.scratch / 'slept').read_text(encoding='utf-8'),
+                                 '10\n' * (len(calls) - 1))
                 reports = self.uploads.get(result.outputs['name'], self.scratch) / 'junit.xml'
                 self.assertEqual(reports.is_file(), failures < 2)
                 self.assertEqual('the tests failed' in result.stdout, repo == failing)

@@ -324,10 +324,10 @@ that shard.
 | `passed` | `true` or `false`: whether the tests passed and everything the run wrote could be read. |
 
 The artifact is uploaded whether the tests passed or failed. A failed upload
-is tried once more, never overwriting an artifact of the same name, and the
-action fails when the second attempt fails too. The action's own
-result is the test run's: when the tests failed, the step turns red after the
-upload, with a message saying why.
+is tried once more 10 s later, replacing the artifact of the same name the
+failed try may have created, and the action fails when the second attempt fails
+too. The action's own result is the test run's: when the tests failed, the step
+turns red after the upload, with a message saying why.
 
 ### Cell and artifact name
 
