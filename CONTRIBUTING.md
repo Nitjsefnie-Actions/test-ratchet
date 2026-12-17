@@ -59,7 +59,7 @@ push to main measures coverage above the recorded measurement by more than
 its hysteresis, it raises that record in an automated commit. The same
 commit records the per-file test times in `.github/test-times.json`, which
 `plan` and `run` read to balance the shards, when a file was added or
-removed or a time fell outside its recorded range by more than 25% and 1 s.
+removed or a time differed from its recorded median by more than 25% and 1 s.
 The [types workflow](.github/workflows/types.yml) holds pyright's error count
 to the baseline in `pyright-baseline.json`, which it lowers on a push to main.
 The size records (`.github/size-baseline.json`) and the comment-share records

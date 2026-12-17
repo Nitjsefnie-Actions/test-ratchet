@@ -896,14 +896,15 @@ stays. A language with no record gets one by the same rule.
 
 With `times`, each file's seconds in its cell, summed from the JUnit reports,
 are a new measurement of that file's list. The measurement is appended to the
-list only when it is an outlier of it: below the list's smallest value by more
-than 25% of that value and more than 1.0 s, or above its largest value by more
-than 25% of that value and more than 1.0 s; when the list then holds 11 values,
-its oldest is dropped. A measurement inside that band changes nothing. A file
-new to the cell starts its list with its measurement, and a file no longer in
-the cell is removed from it. The times file is committed only when a list
-changed or a file was added or removed, and then only those entries change. A
-pull request changes neither file.
+list only when it is an outlier of it: below or above the list's median by
+more than 25% of that median and more than 1.0 s; when the list then holds 11
+values, its oldest is dropped. A measurement inside that band changes nothing,
+so a file that got much faster or slower adds its new measurements until the
+median, which `plan` predicts, reaches them. A file new to the cell starts its
+list with its measurement, and a file no longer in the cell is removed from
+it. The times file is committed only when a list changed or a file was added
+or removed, and then only those entries change. A pull request changes
+neither file.
 
 When a value changed, both files are committed as one commit,
 `chore(ratchet): update the test-ratchet records`, by
