@@ -20,7 +20,7 @@ KEY = re.compile(r'([A-Za-z0-9_-]+):(?: +(.*))?')
 BLOCK = re.compile(r'(\|-?)(?:\s+#.*)?')
 SINGLE = re.compile(r"'((?:[^']|'')*)'(?:\s+#.*)?")
 DOUBLE = re.compile(r'"([^"\\]*)"(?:\s+#.*)?')
-RUN_KEYS = {'id', 'name', 'shell', 'env', 'run'}
+RUN_KEYS = {'id', 'name', 'if', 'shell', 'env', 'run'}
 USES_KEYS = {'id', 'name', 'if', 'continue-on-error', 'uses', 'with'}
 OUTCOME = re.compile(r"steps\.([A-Za-z0-9_-]+)\.outcome == '(success|failure|skipped)'")
 

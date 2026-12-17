@@ -136,7 +136,8 @@ class Fixtures(unittest.TestCase):
         return make_repo(Path(tempfile.mkdtemp(dir=self.scratch)), files)
 
     def upload(self, values):
-        assert values.get('if-no-files-found') == 'error' and len(values) == 3, values
+        assert values.get('if-no-files-found') == 'error' \
+            and len(values) == 3 + ('overwrite' in values), values
         target = self.scratch / 'uploads' / values['name']
         shutil.copytree(values['path'], target)
         self.uploads[values['name']] = target
