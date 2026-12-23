@@ -326,10 +326,11 @@ that shard.
 | `passed` | `true` or `false`: whether the tests passed and everything the run wrote could be read. |
 
 The artifact is uploaded whether the tests passed or failed. A failed upload
-is tried once more 10 s later, replacing the artifact of the same name the
-failed try may have created, and the action fails when the second attempt fails
-too. The action's own result is the test run's: when the tests failed, the step
-turns red after the upload, with a message saying why.
+is tried again up to four times, after pauses of 10, 30, 80 and 180 s, replacing
+the artifact of the same name a failed try may have created, and the action
+fails when the fifth attempt fails too. The action's own result is the test
+run's: when the tests failed, the step turns red after the upload, with a
+message saying why.
 
 ### Deadline
 
@@ -346,7 +347,8 @@ converts and uploads what the tests wrote, as after any failed run, with
 minutes, its tests unfinished: the reports they wrote by then are in the
 uploaded artifact`. Set it below `timeout-minutes` by those 30 s and the time
 the conversion and the upload take after the tests, which it does not bound,
-such as `deadline: 12` under `timeout-minutes: 15`.
+such as `deadline: 8` under `timeout-minutes: 15`, which also leaves room for
+the 5 minutes of pauses between failed uploads.
 
 The artifact holds what the interrupted runner wrote: pytest its JUnit report
 of the tests that finished and no coverage report (on Windows neither), vitest
