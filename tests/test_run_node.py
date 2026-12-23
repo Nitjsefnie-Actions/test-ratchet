@@ -151,9 +151,8 @@ class NodeRunTest(Fixtures):
         result = self.run_node(self.project({'tests/a.mjs': one('a'), 'tests/b.mjs': slow,
                                              'tests/c.mjs': one('c')}), deadline='9')
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
-        self.assertEqual(cases(self.artifact(result) / 'junit.xml'),
-                         [('tests/a.mjs', 'a', []), ('tests/b.mjs', 'b.mjs', ['failure']),
-                          ('tests/c.mjs', 'c.mjs', ['failure'])])
+        self.assertEqual(cases(self.artifact(result) / 'junit.xml'), [('tests/a.mjs', 'a', []), *[
+            (f'tests/{n}.mjs', f'{n}.mjs', ['failure']) for n in 'bc']])
 
     def test_what_runner_node_cannot_take_or_find_fails_before_any_test_runs(self):
         repo = self.project({'tests/x.test.mjs': one('x')})
