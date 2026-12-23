@@ -148,11 +148,12 @@ class NodeRunTest(Fixtures):
         # deadline gives node its own group, b.mjs the interrupt: a timed one can beat node's start.
         slow = (b"import { test } from 'node:test';\n"
                 b"test('slow', () => new Promise(() => process.kill(0, 'SIGINT')));\n")
-        result = self.run_node(self.project({'tests/a.mjs': one('a'), 'tests/b.mjs': slow}),
-                               deadline='9')
+        result = self.run_node(self.project({'tests/a.mjs': one('a'), 'tests/b.mjs': slow,
+                                             'tests/c.mjs': one('c')}), deadline='9')
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
         self.assertEqual(cases(self.artifact(result) / 'junit.xml'),
-                         [('tests/a.mjs', 'a', []), ('tests/b.mjs', 'b.mjs', ['failure'])])
+                         [('tests/a.mjs', 'a', []), ('tests/b.mjs', 'b.mjs', ['failure']),
+                          ('tests/c.mjs', 'c.mjs', ['failure'])])
 
     def test_what_runner_node_cannot_take_or_find_fails_before_any_test_runs(self):
         repo = self.project({'tests/x.test.mjs': one('x')})
