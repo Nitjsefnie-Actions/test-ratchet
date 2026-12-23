@@ -353,8 +353,9 @@ five failed uploads, about 10 minutes with the pauses between them.
 The artifact holds what the interrupted runner wrote: pytest its JUnit report
 of the tests that finished and no coverage report (on Windows neither), vitest
 neither, and `node` its JUnit report, the interrupted tests failing in it, and
-the coverage of the test files that finished. Tests killed rather than
-interrupted write nothing.
+the coverage of the test files that finished. A runner interrupted before
+it has loaded far enough to handle the interrupt writes nothing, and neither
+do tests killed rather than interrupted.
 
 ### Cell and artifact name
 
