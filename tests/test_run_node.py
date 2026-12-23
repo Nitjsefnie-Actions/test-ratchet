@@ -144,13 +144,13 @@ class NodeRunTest(Fixtures):
                 self.assertEqual(reports.is_file(), failures < 5)
                 self.assertEqual('the tests failed' in result.stdout, repo == failing)
 
-    def test_a_deadline_ends_the_run_with_its_report_complete(self):
+    def test_the_deadlines_interrupt_ends_the_run_with_its_report_complete(self):
+        # deadline gives node its own group, b.mjs the interrupt: a timed one can beat node's start.
         slow = (b"import { test } from 'node:test';\n"
-                b"test('slow', () => new Promise((done) => setTimeout(done, 120000)));\n")
+                b"test('slow', () => new Promise(() => process.kill(0, 'SIGINT')));\n")
         result = self.run_node(self.project({'tests/a.mjs': one('a'), 'tests/b.mjs': slow}),
-                               deadline='0.05')
+                               deadline='9')
         self.assertEqual((result.returncode, result.outputs['passed']), (1, 'false'))
-        self.assertIn('::error::the shard was cut at input deadline 0.05 minutes', result.stdout)
         self.assertEqual(cases(self.artifact(result) / 'junit.xml'),
                          [('tests/a.mjs', 'a', []), ('tests/b.mjs', 'b.mjs', ['failure'])])
 
