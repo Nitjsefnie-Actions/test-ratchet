@@ -112,7 +112,8 @@ runs:
         fi
         if [ "$TEST_RATCHET_RUNNER" = pytest ]; then
           # pip itself retries only some network errors; retry.sh reruns any failed install, starting no try after 300 s.
-          bash "$GITHUB_ACTION_PATH/../.github/scripts/retry.sh" "$TEST_RATCHET_PYTHON" -m pip install \
+          # -P keeps the repository root off sys.path, where a pip package would replace pip.
+          bash "$GITHUB_ACTION_PATH/../.github/scripts/retry.sh" "$TEST_RATCHET_PYTHON" -P -m pip install \
             --disable-pip-version-check --require-hashes --only-binary=:all: -r "$GITHUB_ACTION_PATH/../requirements-test.txt"
         fi
         # SECONDS counts from the step's start, which input deadline is measured from.

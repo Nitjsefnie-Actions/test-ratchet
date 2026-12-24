@@ -301,12 +301,14 @@ class RunTest(Fixtures):
                          [('tests/test_x.py', 'test_good')])
         self.assertEqual(result.outputs['passed'], 'true')
 
-    def test_a_toolchain_install_that_fails_once_runs_again(self):
-        # `python -m pip` imports the repository's pip first: it deletes itself and fails once.
-        shim = b"import shutil\nshutil.rmtree('pip')\nexit(1)\n"
-        result = self.run_in(self.project({'tests/test_x.py': UNIT, 'pip/__init__.py': shim}))
+    def test_a_failed_toolchain_install_runs_again_and_never_runs_the_repositorys_pip(self):
+        # Each pip deletes itself and fails: PYTHONPATH's runs once, the root's must not run.
+        shim = b'import shutil\nshutil.rmtree(__path__[0])\nexit(1)\n'
+        files = {'tests/test_x.py': UNIT, 'pip/__init__.py': shim, 'once/pip/__init__.py': shim}
+        with mock.patch.dict(os.environ, PYTHONPATH='once'):
+            result = self.run_in(self.project(files))
         self.assertEqual((result.returncode, result.outputs['passed'],
-                          'retry.sh: exit 1' in result.stderr), (0, 'true', True), result.stderr)
+                          result.stderr.count('retry.sh: exit')), (0, 'true', 1), result.stderr)
 
     def test_only_the_shards_files_run_whatever_the_repository_adds(self):
         # A directory, a file and a node id in addopts; a conftest that would collect anything;
@@ -376,7 +378,6 @@ class RunTest(Fixtures):
 
     def test_junit_cases_carry_their_test_files(self):
         repo = self.project({
-            'tests/__init__.py': b'',
             'tests/_base.py': b'import unittest\n\n\nclass Base(unittest.TestCase):\n'
                               b'    def test_inherited(self):\n        pass\n',
             'tests/test_inherit.py': b'from tests._base import Base\n\n\nclass TestChild(Base):\n'
@@ -384,13 +385,12 @@ class RunTest(Fixtures):
             'tests/test_param.py': b'import pytest\n\n\n@pytest.mark.parametrize("x", ["a/b::c"])\n'
                                    b'def test_p(x):\n    pass\n',
             'tests/test_broken.py': b'import nosuchmodule\n',
-            'tests/v1.2/test_dot.py': b'def test_it():\n    pass\n'})
+            'tests/v1.2/test_dot.py': b'def test_it():\n    pass\n', 'tests/__init__.py': b''})
         result = self.run_in(repo, tests='tests/**/test_*.py', args='-n 2')
         self.assertEqual(result.outputs['passed'], 'false')
         self.assertEqual(suite_names(self.artifact(result) / 'junit.xml'), [
             ('tests/test_broken.py', 'tests.test_broken'),
-            ('tests/test_inherit.py', 'test_inherited'),
-            ('tests/test_inherit.py', 'test_inherited'),
+            *[('tests/test_inherit.py', 'test_inherited')] * 2,
             ('tests/test_param.py', 'test_p[a/b::c]'), ('tests/v1.2/test_dot.py', 'test_it')])
         self.assertNotIn('::warning::', result.stdout)
 
