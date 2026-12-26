@@ -5,6 +5,7 @@
 !CODE_OF_CONDUCT.md
 !CONTRIBUTING.md
 !.coveragerc
+!.gitleaks.toml
 !.pylintrc
 !setup.cfg
 !pyrightconfig.json

@@ -205,6 +205,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Every tracked composite action beside the workflows, enumerated
         # the same way as the actionlint step's.
+        # Exit 1 is zizmor's audit error, such as an online audit's failed
+        # GitHub API call, and is retried; a finding exits 11-14 at once.
         run: |
           mapfile -t actions < <(git ls-files action.yml '*/action.yml')
-          zizmor --no-progress .github/workflows/ "${actions[@]}"
+          for attempt in 1 2 3; do
+            status=0
+            zizmor --no-progress .github/workflows/ "${actions[@]}" || status=$?
+            if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "attempt $attempt: zizmor exited 1, an audit error; retrying"
+            sleep $(( attempt * 15 ))
+          done
