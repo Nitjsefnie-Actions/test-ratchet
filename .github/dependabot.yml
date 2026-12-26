@@ -53,6 +53,14 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     # A bump a pinned parent's bound refuses fails every job that installs
     # .github/workflows/requirements.txt. astroid (>=4.4.1,<=4.5, so no
     # 4.5.x past 4.5.0) skips minor and major, mccabe (<0.8) minor and
@@ -80,6 +88,14 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
   - package-ecosystem: npm
     directory: "/"
     schedule:
