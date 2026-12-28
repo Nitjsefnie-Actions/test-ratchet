@@ -130,14 +130,10 @@ def _times(path: Path, artifacts: List[collect.Artifact]) -> Tuple[Optional[str]
     recorded = times.load(path)
     measured: Dict[str, Dict[str, float]] = {}
     for artifact in artifacts:
-        found = collect.payload(artifact.name, artifact.path / 'junit.xml')
-        if found is None:
+        seconds = collect.junit_report(artifact, junit.seconds_per_file)
+        if seconds is None:
             raise collect.ArtifactError(f'artifact {artifact.name} has no junit.xml: its times'
                                         ' cannot be recorded')
-        try:
-            seconds = junit.seconds_per_file(found)
-        except ConfigError as error:
-            raise collect.ArtifactError(f'artifact {artifact.name}: {error}') from None
         cell = measured.setdefault(artifact.cell, {})
         for name in map(times.normalise, artifact.files):
             cell[name] = cell.get(name, 0.0) + seconds.get(name, 0.0)

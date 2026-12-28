@@ -35,6 +35,8 @@ FILES = [{'filename': 'src/a.py', 'status': 'modified', 'patch': PATCH_A},
          {'filename': 'src/b.py', 'status': 'modified', 'patch': PATCH_B}]
 COVERAGE = {'python': {'src/a.py': {1: 1, 2: 1, 3: 0, 4: 1, 12: 1, 13: 0}, 'src/b.py': {2: 3}}}
 
+JUNIT = '<testcase time="1.25"/><testcase><skipped/></testcase>'
+
 
 def thresholds(floor):
     return json.dumps({'schema_version': 1, 'coverage': {
@@ -58,7 +60,7 @@ class ReportCase(unittest.TestCase):
         self.repo = make_repo(self.scratch / 'repo', {THRESHOLDS: thresholds(70.0)})
         self.base = rev(self.repo)
         self.artifacts = self.scratch / 'artifacts'
-        artifact(self.artifacts, 'test-ratchet-c-all', coverage=COVERAGE)
+        artifact(self.artifacts, 'test-ratchet-c-all', coverage=COVERAGE, junit=JUNIT)
         self.api = GitHub(self, {})
         self.comments = []
 
@@ -158,6 +160,8 @@ class ReportCase(unittest.TestCase):
                 ' Missed |\n|---|---|---|---|---|---|---|---|\n'
                 f'| python | 5 / 7 | {shown}% | {floor} | {verdict} | 4 | 2 | 2 |\n\n'
                 f'Floors from the thresholds file {THRESHOLDS} at base-ref {base}.\n\n'
+                '| Cell | Passed | Failed | Skipped | Test time | Shards counted |\n'
+                '|---|---|---|---|---|---|\n| `c` | 1 | 0 | 1 | 1.2 s | 1 of 1 |\n\n'
                 'Uncovered added lines: python 2 of 4, in 1 of 2 files\n\n'
                 f'{TABLE}| python | `src/a.py` | 3 | 1 | 2 | 3, 13 |\n'
                 '| python | 1 other file, fully covered | 1 | 1 | 0 | |\n\n'

@@ -16,7 +16,7 @@ def lines(covered, total, name='src/a.py', first=1):
 
 
 def artifact(root, name, cell: Any = 'c', shard: Any = '1/1', passed: Any = True,
-             runner: Any = 'pytest', coverage=None, **manifest):
+             runner: Any = 'pytest', coverage=None, junit: Any = '', **manifest):
     folder = Path(root, name)
     folder.mkdir(parents=True, exist_ok=True)
     data = {'schema_version': 1, 'runner': runner, 'cell': cell, 'shard': shard,
@@ -24,6 +24,8 @@ def artifact(root, name, cell: Any = 'c', shard: Any = '1/1', passed: Any = True
     (folder / 'manifest.json').write_text(json.dumps(data), encoding='utf-8')
     for language, measured in (coverage or {}).items():
         (folder / f'coverage-{language}.xml').write_text(cobertura.dump(measured), encoding='utf-8')
+    if junit:
+        (folder / 'junit.xml').write_text(f'<testsuite>{junit}</testsuite>', encoding='utf-8')
     return folder
 
 
@@ -56,6 +58,19 @@ class CollectTest(unittest.TestCase):
         (read,) = collect.read(self.root)
         self.assertEqual((read.path, read.cell, read.shard), (self.root, 'c', (1, 1)))
         self.assertIn('only artifact', read.name)
+
+    def test_tests_are_counted_per_cell_with_the_shards_that_gave_a_report(self):
+        # Of cell c's five shards one wrote no report and two uploaded no artifact.
+        artifact(self.root, '1', shard='1/3', junit='<testcase time="1.5"/>')
+        artifact(self.root, '2', shard='2/3', passed=False, junit='<testcase classname="t" name="f"'
+                 ' time="2"><failure/></testcase><testcase><skipped/></testcase>')
+        artifact(self.root, '3', shard='1/2', runner='node')
+        bad = artifact(self.root, '4', cell='d', junit='<testcase/>')
+        self.assertEqual(collect.tests(collect.read(self.root)), [
+            collect.Tests('c', 1, ['t::f'], 1, 3.5, 2, 5), collect.Tests('d', 1, [], 0, 0, 1, 1)])
+        (bad / 'junit.xml').write_text('<html/>', encoding='utf-8')
+        with self.assertRaisesRegex(collect.ArtifactError, 'artifact 4: .* is not JUnit'):
+            collect.tests(collect.read(self.root))
 
     def test_an_invalid_manifest_is_refused_naming_the_artifact(self):
         for manifest in ({'schema_version': 2}, {'schema_version': True}, {'runner': 'jest'},

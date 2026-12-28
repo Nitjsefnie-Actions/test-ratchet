@@ -36,9 +36,11 @@ class ContractTest(Fixtures):
         done = subprocess.run([sys.executable, '-I', str(ROOT / 'report' / 'main.py')], cwd=repo,
                               env=env, capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual([line for line in summary.read_text(encoding='utf-8').splitlines()
+        coverage, _, tests = summary.read_text(encoding='utf-8').partition('| Cell |')
+        self.assertEqual([line for line in coverage.splitlines()
                           if line.startswith('| ') and 'Language' not in line],
                          list(rows.values()))
+        self.assertIn('\n| `c` | 2 | 0 | 0 |', tests)
 
 
 if __name__ == '__main__':

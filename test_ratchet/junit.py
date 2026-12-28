@@ -3,10 +3,19 @@ import math
 import posixpath
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from test_ratchet import ConfigError, ghio, paths, times
 from test_ratchet.xmlio import Source, read_xml
+
+BUILD = 'cargo build'  # the classname of runner cargo's builds: cases with a time, not tests
+
+
+class Results(NamedTuple):
+    passed: int
+    failed: List[str]
+    skipped: int
+    seconds: float
 
 
 class _Files:
@@ -89,20 +98,42 @@ def _rewrite(path: Source, files: Sequence[str]) -> str:
             + ET.tostring(document, encoding='unicode') + '\n')
 
 
+def _seconds(path: Source, case: ET.Element) -> float:
+    raw = case.get('time', '0')
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = math.nan
+    if not (math.isfinite(seconds) and seconds >= 0):
+        raise ConfigError(f'JUnit report {path}: case {case.get("name")} has time {raw!r},'
+                          ' not a finite non-negative number of seconds')
+    return seconds
+
+
 def seconds_per_file(path: Source) -> Dict[str, float]:
     """Each `file`'s summed case `time`."""
     found: Dict[str, List[float]] = defaultdict(list)
     for case in _read(path).iter('testcase'):
         name = case.get('file')
-        if not name:
-            continue
-        raw = case.get('time', '0')
-        try:
-            seconds = float(raw)
-        except ValueError:
-            seconds = math.nan
-        if not (math.isfinite(seconds) and seconds >= 0):
-            raise ConfigError(f'JUnit report {path}: case {case.get("name")} has time {raw!r},'
-                              ' not a finite non-negative number of seconds')
-        found[times.normalise(name)].append(seconds)
+        if name:
+            found[times.normalise(name)].append(_seconds(path, case))
     return {name: math.fsum(values) for name, values in found.items()}
+
+
+def results(path: Source) -> Results:
+    """How many tests passed and were skipped, the failed ones' names and all their seconds."""
+    passed, skipped = 0, 0
+    failed: List[str] = []
+    seconds = 0.0
+    for case in _read(path).iter('testcase'):
+        if case.get('classname') == BUILD:
+            continue
+        seconds += _seconds(path, case)
+        if case.find('failure') is not None or case.find('error') is not None:
+            failed.append(f'{case.get("classname") or case.get("file") or ""}::'
+                          f'{case.get("name") or ""}')
+        elif case.find('skipped') is not None:
+            skipped += 1
+        else:
+            passed += 1
+    return Results(passed, failed, skipped, seconds)

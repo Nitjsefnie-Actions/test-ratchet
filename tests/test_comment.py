@@ -10,7 +10,7 @@ from _github_double import answer
 from _report_harness import BOT, COVERAGE, EARLIER, EVENT, FILES, HEAD, LATER, LISTED, OTHER, \
     PATCH_A, PATCH_B, RUN, TABLE, THRESHOLDS, ReportCase, commit, thresholds
 from test_collect import artifact
-from test_ratchet import ConfigError, comment, github, report
+from test_ratchet import ConfigError, collect, comment, github, report
 
 ZIPS, ROW = '/repos/o/r/actions/artifacts', '| python | 5 / 7 | 71.4% | 70.0 | pass |'
 
@@ -286,6 +286,26 @@ class CommentTest(ReportCase):
         result, _ = self.report('pull_request', EVENT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('No coverage was merged.', self.comments[0]['body'])
+
+    def test_without_coverage_the_comment_and_the_summary_give_every_cells_tests(self):
+        shutil.rmtree(self.artifacts)
+        failed = '<testcase classname="t" name="`@x`" time="61"><failure/></testcase>'
+        artifact(self.artifacts, 'test-ratchet-c', junit=failed * 3 + '<testcase/>', passed=False)
+        artifact(self.artifacts, 'test-ratchet-d', cell='d|e', shard='1/2', junit='<testcase/>')
+        self.thread(base=commit(self.repo, b'{"schema_version": 1}\n'))
+        result, summary = self.report('pull_request', EVENT, cell='c')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = ('\n| `c` | 1 | 3 | 0 | 183.0 s | 1 of 1 |\n'
+                 '| `d\\|e` | 1 | 0 | 0 | 0.0 s | 1 of 2 |\n\n'
+                 'Failed tests of cell `c`:\n\n' + "- `t::'@x'`\n" * 3)
+        for text in (self.comments[0]['body'], summary):
+            self.assertIn('\nNo coverage was merged.\n', text)
+            self.assertIn(shown, text)
+        # Past the budget the rest is counted.
+        tests = [collect.Tests('c', 0, ['a', 'b', 'c'], 0, 0, 1, 1)]
+        with mock.patch.object(report, 'NAMES', 12):
+            self.assertEqual(report.failed_tests(tests)[3:], [
+                '- `a`', '- `b`', "- 1 more, named in the JUnit reports of the run's artifacts"])
 
     def test_a_transient_fault_is_tried_again_a_post_only_where_github_did_not_act(self):
         tries = []

@@ -187,6 +187,18 @@ class RewriteTest(Scratch):
                     self.rewrite(text, [])
 
 
+class ResultsTest(Scratch):
+    def test_each_test_is_passed_failed_or_skipped_and_a_cargo_build_is_none(self):
+        found = junit.results(self.write(VITEST_JUNIT))
+        self.assertEqual(found[:3], (3, ['tests/a.test.ts::top'], 0))
+        self.assertAlmostEqual(found.seconds, 0.012789489)
+        self.assertEqual(junit.results(self.write(
+            '<testsuite><testcase classname="cargo build" name="b" time="9"/>'
+            '<testcase name="n" file="a.mjs" time="1"><error/></testcase>'
+            '<testcase name="s" time="0.5"><skipped/></testcase></testsuite>')),
+            (0, ['a.mjs::n'], 1, 1.5))
+
+
 class SecondsPerFileTest(Scratch):
     def seconds(self, text):
         return junit.seconds_per_file(self.write(text))
