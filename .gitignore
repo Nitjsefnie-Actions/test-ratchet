@@ -80,6 +80,7 @@ tests/*
 !tests/test_report.py
 !tests/test_rise.py
 !tests/test_run.py
+!tests/test_run_cargo.py
 !tests/test_run_deadline.py
 !tests/test_run_node.py
 !tests/test_run_vitest.py
@@ -106,6 +107,7 @@ report/*
 !test_ratchet/
 test_ratchet/*
 !test_ratchet/*.py
+!test_ratchet/rustc_wrapper.sh
 !test_ratchet/shellcov_hook.sh
 !test_ratchet/plugin/
 test_ratchet/plugin/*

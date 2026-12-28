@@ -2,17 +2,17 @@ name: test-ratchet run
 description: Run one shard of the repository's tests with coverage and upload the artifact the report sub-action reads.
 inputs:
   runner:
-    description: The test runner, pytest, vitest or node (Node's built-in node:test).
+    description: The test runner, pytest, vitest, node (Node's built-in node:test) or cargo (cargo test).
     required: true
   tests:
-    description: Newline-separated glob patterns of the test files, as plan takes them. Only files git tracks match.
+    description: Newline-separated glob patterns of the test files, for runner cargo the packages' Cargo.toml files, as plan takes them. Only files git tracks match, and none a pattern starting with ! matches.
     required: true
   times:
     description: Path to the committed per-file times file, relative to the repository root, as plan takes it.
     required: false
     default: ''
   cell:
-    description: The cell name. Default is the runner OS and the major.minor version of the runtime on PATH, python for pytest and node for vitest and node, such as Linux-3.15 or macOS-24.11.
+    description: The cell name. Default is the runner OS and the major.minor version of the runtime on PATH, python for pytest, node for vitest and node and rustc for cargo, such as Linux-3.15 or macOS-24.11.
     required: false
     default: ''
   shard:
@@ -20,7 +20,7 @@ inputs:
     required: false
     default: ''
   source:
-    description: Comma-separated sources whose coverage is measured, the Python roots for pytest and the include globs for vitest. Empty leaves the choice to the repository's coverage configuration. Runner node refuses it, and javascript narrows its report.
+    description: Comma-separated sources whose coverage is measured, the Python roots for pytest and the include globs for vitest. Empty leaves the choice to the repository's coverage configuration. Runner node refuses it, and javascript narrows its report; so does runner cargo, whose files rust names.
     required: false
     default: ''
   javascript:
@@ -59,8 +59,12 @@ inputs:
     description: Newline-separated paths, relative to the repository root or absolute, of the programs and shared libraries built with clang -fprofile-instr-generate -fcoverage-mapping; c is then read from the LLVM raw profiles the tests write under c-profiles instead of from gcov. Needs c.
     required: false
     default: ''
+  rust:
+    description: Newline-separated glob patterns of tracked .rs files to measure while runner cargo runs the tests (Linux and macOS). Empty builds the tests without coverage. It needs the toolchain's llvm-tools component.
+    required: false
+    default: ''
   args:
-    description: Extra arguments for the runner, split as shell words and placed after the action's own, so -n 0 overrides pytest's worker count; vitest refuses a second --config, --dir or coverage option the action sets. Runner node refuses it.
+    description: Extra arguments for the runner, split as shell words and placed after the action's own, so -n 0 overrides pytest's worker count; runner cargo takes them as cargo test does, the test executables' own after a --, and refuses an option that chooses packages; vitest refuses a second --config, --dir or coverage option the action sets. Runner node refuses it.
     required: false
     default: ''
   deadline:
@@ -99,6 +103,7 @@ runs:
         TEST_RATCHET_C: ${{ inputs.c }}
         TEST_RATCHET_C_PROFILES: ${{ inputs.c-profiles }}
         TEST_RATCHET_C_BINARIES: ${{ inputs.c-binaries }}
+        TEST_RATCHET_RUST: ${{ inputs.rust }}
         TEST_RATCHET_ARGS: ${{ inputs.args }}
         TEST_RATCHET_DEADLINE: ${{ inputs.deadline }}
         TEST_RATCHET_NAME: ${{ inputs.name }}
