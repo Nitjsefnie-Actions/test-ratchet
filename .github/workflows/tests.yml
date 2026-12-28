@@ -245,6 +245,9 @@ jobs:
       - name: Install the vitest toolchain
         run: .github/scripts/retry.sh npm ci --ignore-scripts
 
+      - name: Install the LLVM tools of the image's Rust toolchain
+        run: .github/scripts/retry.sh rustup component add llvm-tools
+
       - uses: ./run # zizmor: ignore[self-repository]
         with:
           runner: pytest
