@@ -2,7 +2,7 @@ name: test-ratchet plan
 description: Split the repository's test files into shards balanced by recorded run time and output the shard matrix.
 inputs:
   tests:
-    description: Newline-separated glob patterns, relative to the repository root, of the test files to split. Only files git tracks match.
+    description: Newline-separated glob patterns, relative to the repository root, of the test files to split, or for run's runner cargo of the packages' Cargo.toml files. Only files git tracks match, and none a pattern starting with ! matches.
     required: true
   times:
     description: Path to the committed per-file times file, relative to the repository root. A missing file means no recorded times.
