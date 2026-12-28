@@ -40,6 +40,13 @@ class PredictTest(unittest.TestCase):
                                  {'a.py': 100.0, 'b.py': 200.0})
                 self.assertFalse(split.has_records(files, cells, cell))
 
+    def test_a_cargo_manifest_weighs_the_rust_sources_of_its_own_package(self):
+        sizes = {'Cargo.toml': 900, 'src/lib.rs': 5, 'a/Cargo.toml': 900, 'a/src/x/y.rs': 7,
+                 'a/tests/t.rs': 1, 'a/notes.md': 50, 'a/sub/Cargo.toml': 900, 'a/sub/m.rs': 3}
+        files = ['Cargo.toml', 'a/Cargo.toml', 'a/sub/Cargo.toml']
+        self.assertEqual(split.predict(files, sizes, {}, 'x'),
+                         {'Cargo.toml': 5.0, 'a/Cargo.toml': 8.0, 'a/sub/Cargo.toml': 3.0})
+
     def test_no_prediction_falls_below_the_floor_so_zero_weights_spread(self):
         floor = split.MIN_PREDICTION
         sizes = {'a.py': 3, **{f'z{index}.py': 0 for index in range(5)}}

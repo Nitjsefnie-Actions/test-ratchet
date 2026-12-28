@@ -2,6 +2,7 @@
 file, one cell and the shard count, so `plan` and every `run` compute the same one."""
 import heapq
 import math
+import posixpath
 import re
 import statistics
 import subprocess
@@ -96,19 +97,38 @@ def _compile(pattern: str, name: str) -> 're.Pattern[str]':
 
 
 def match(patterns: Sequence[str], tracked: Dict[str, int], name: str = 'tests') -> List[str]:
-    matched = set()
+    """The tracked files a pattern matches and no `!` pattern does."""
+    matched, dropped = set(), set()
     empty = []
     for pattern in patterns:
-        regex = _compile(pattern, name)
+        regex = _compile(times.normalise(pattern.removeprefix('!')), name)
         hits = [path for path in tracked if regex.fullmatch(path)]
         if not hits:
             empty.append(pattern)
-        matched.update(hits)
+        (dropped if pattern.startswith('!') else matched).update(hits)
+    matched -= dropped
     if not matched:
-        raise ConfigError(f'input {name} matched no file git tracks: ' + ', '.join(empty))
+        raise ConfigError(f'input {name} matched no file git tracks: '
+                          + ', '.join(patterns if dropped else empty))
     if empty:
         ghio.warning(f'input {name} patterns matched no file git tracks: ' + ', '.join(empty))
     return sorted(matched)
+
+
+def _package_sizes(tracked: Mapping[str, int]) -> Dict[str, int]:
+    """`tracked`, each Cargo.toml weighing its package's Rust sources: those below its directory
+    and below no deeper Cargo.toml's."""
+    sizes = {path: 0 if posixpath.basename(path) == 'Cargo.toml' else size
+             for path, size in tracked.items()}
+    for path, size in tracked.items():
+        folder = path if path.endswith('.rs') else ''
+        while folder:
+            folder = posixpath.dirname(folder)
+            manifest = posixpath.join(folder, 'Cargo.toml')
+            if manifest in tracked:
+                sizes[manifest] += size
+                break
+    return sizes
 
 
 def has_records(files: Sequence[str], cells: times.Cells, cell: str) -> bool:
@@ -118,7 +138,7 @@ def has_records(files: Sequence[str], cells: times.Cells, cell: str) -> bool:
 
 def predict(files: Sequence[str], sizes: Dict[str, int], cells: times.Cells,
             cell: str) -> Dict[str, float]:
-    recorded = cells.get(cell, {})
+    recorded, sizes = cells.get(cell, {}), _package_sizes(sizes)
     known = {path: statistics.median(recorded[path]) for path in files if path in recorded}
     rates = [seconds / sizes[path] for path, seconds in known.items() if sizes[path]]
     if not known:

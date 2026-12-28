@@ -82,6 +82,12 @@ class MatchTest(unittest.TestCase):
         self.assertEqual(split.match(['tests/unit/**', 'a.py', 'tests/unit/test_b.py'], TRACKED),
                          ['a.py', 'tests/unit/deep/test_c.py', 'tests/unit/test_b.py'])
 
+    def test_a_pattern_starting_with_an_exclamation_mark_leaves_its_files_out(self):
+        self.assertEqual(split.match(['!./tests/unit/**', 'tests/**/test_*.py'], TRACKED),
+                         ['tests/test_a.py'])
+        with self.assertRaisesRegex(split.ConfigError, r'no file git tracks: a\.py, !\*\.py$'):
+            split.match(['a.py', '!*.py'], TRACKED)
+
     def test_zero_matches_fail_naming_every_pattern(self):
         with self.assertRaises(split.ConfigError) as caught:
             split.match(['nope/*.py', 'also/**'], TRACKED)
