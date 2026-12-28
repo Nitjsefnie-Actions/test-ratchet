@@ -2,12 +2,14 @@
 import contextlib
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, \
+    TypeVar
 
-from test_ratchet import ConfigError, cobertura, ghio, split
+from test_ratchet import ConfigError, cobertura, ghio, junit, split
 
 LANGUAGES = ('python', 'javascript', 'shell', 'c', 'rust')
 RUNNERS = ('pytest', 'vitest', 'node', 'cargo')
+Read = TypeVar('Read')
 
 
 class ArtifactError(ConfigError):
@@ -22,6 +24,17 @@ class Artifact(NamedTuple):
     shard: Tuple[int, int]
     files: List[str]
     passed: bool
+
+
+class Tests(NamedTuple):
+    """The tests in the JUnit reports of `counted` of a cell's `shards`."""
+    cell: str
+    passed: int
+    failed: List[str]
+    skipped: int
+    seconds: float
+    counted: int
+    shards: int
 
 
 def payload(artifact: str, path: Path) -> Optional[Path]:
@@ -137,6 +150,38 @@ def left_out(artifacts: Sequence[Artifact], cell: str) -> List[str]:
             + [f'{runner} shard {index}/{count} of cell {cell}: no artifact'
                for runner, count in counts.items()
                for index in range(1, count + 1) if (runner, index) not in seen])
+
+
+def junit_report(artifact: Artifact, reader: Callable[[Path], Read]) -> Optional[Read]:
+    """What `reader` makes of the artifact's JUnit report, None when it holds none."""
+    path = payload(artifact.name, artifact.path / 'junit.xml')
+    try:
+        return reader(path) if path else None
+    except ConfigError as error:
+        raise ArtifactError(f'artifact {artifact.name}: {error}') from None
+
+
+def tests(artifacts: Sequence[Artifact]) -> List[Tests]:
+    """Per cell, the tests of its artifacts, failed ones included."""
+    found = []
+    for cell in sorted({artifact.cell for artifact in artifacts}):
+        held = [artifact for artifact in artifacts if artifact.cell == cell]
+        reports = []
+        for artifact in held:
+            report = junit_report(artifact, junit.results)
+            if report:
+                reports.append((artifact, report))
+        # Only the gated cell's shard counts are held to agree.
+        shards = {runner: max(artifact.shard[1] for artifact in held if artifact.runner == runner)
+                  for runner in {artifact.runner for artifact in held}}
+        found.append(Tests(
+            cell, sum(report.passed for _, report in reports),
+            [name for _, report in reports for name in report.failed],
+            sum(report.skipped for _, report in reports),
+            sum(report.seconds for _, report in reports),
+            len({(artifact.runner, artifact.shard[0]) for artifact, _ in reports}),
+            sum(shards.values())))
+    return found
 
 
 def _coverage(name: str, path: Path, repo: Path) -> cobertura.Lines:

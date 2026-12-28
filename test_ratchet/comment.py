@@ -213,6 +213,7 @@ def render(result: report.Report, head: str, measured: Measured,
         text += ['', f'Floors from the {result.source}.'] * bool(result.source)
     else:
         text.append('No coverage was merged.')
+    text += report.test_counts(result.tests)
     rows, heading = [], []
     for language, files in measured.items():
         missed = {name: item for name, item in files.items() if item[2]}
@@ -236,7 +237,8 @@ def render(result: report.Report, head: str, measured: Measured,
                         + '\n'.join(rows))
     if unmeasured:
         sections.append('Not measured, GitHub sent no patch: ' + ', '.join(map(code, unmeasured)))
-    return '\n'.join(text) + '\n', ''.join(f'\n{section}\n' for section in sections)
+    failed = ''.join(f'{line}\n' for line in report.failed_tests(result.tests))
+    return '\n'.join(text) + '\n', failed + ''.join(f'\n{section}\n' for section in sections)
 
 
 def publish(where: Target, result: report.Report) -> Outcome:

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from test_ratchet import ConfigError, cobertura, collect, ghio, times
 from test_ratchet.plan import repository_root
@@ -13,6 +13,9 @@ from test_ratchet.plan import repository_root
 THRESHOLDS = '.github/ci-thresholds.json'
 Records = Dict[str, Dict[str, Any]]
 AMOUNTS = ('hysteresis', 'gap')
+# Bytes of failed tests' names listed: GitHub drops a job summary above 1 MiB, and one run can
+# write them there twice.
+NAMES = 256 * 1024
 
 
 def percent(covered: int, measurable: int, precision: int = 1) -> str:
@@ -64,6 +67,7 @@ class Report(NamedTuple):
     totals: List[Total]
     source: str
     unmeasured: Dict[str, str]  # recorded floors, as shown, no merged coverage meets
+    tests: Sequence[collect.Tests] = ()
 
 
 def env_input(name: str) -> str:
@@ -220,7 +224,8 @@ def measure(base: str, precision: int, raised: Dict[str, Union[int, float]]) -> 
     for language in (language for language in {**held, **raised} if language not in coverage):
         floor, note = gated(held.get(language, {}).get('floor'), raised.get(language))
         unmeasured[language] = f'{floor}{note}'
-    return Report(cell, artifacts, left_out, coverage, totals, source, unmeasured)
+    return Report(cell, artifacts, left_out, coverage, totals, source, unmeasured,
+                  collect.tests(artifacts))
 
 
 def code(text: str) -> str:
@@ -241,6 +246,33 @@ def unmeasured_row(language: str, floor: str) -> str:
             ' nothing measured |')
 
 
+def test_counts(tests: Sequence[collect.Tests]) -> List[str]:
+    if not tests:
+        return []
+    return ['', '| Cell | Passed | Failed | Skipped | Test time | Shards counted |',
+            '|---|---|---|---|---|---|'] + [
+        '| {} | {} | {} | {} | {:.1f} s | {} of {} |'.format(
+            code(item.cell).replace('|', '\\|'), item.passed, len(item.failed), item.skipped,
+            item.seconds, item.counted, item.shards) for item in tests]
+
+
+def failed_tests(tests: Sequence[collect.Tests]) -> List[str]:
+    text, left = [], NAMES
+    for item in tests:
+        if not item.failed:
+            continue
+        text += ['', f'Failed tests of cell {code(item.cell)}:', '']
+        for index, name in enumerate(item.failed):
+            line = f'- {code(name)}'
+            left -= len(line.encode()) + 1
+            if left < 0:
+                text.append(f'- {len(item.failed) - index} more, named in the JUnit reports of'
+                            " the run's artifacts")
+                break
+            text.append(line)
+    return text
+
+
 def summary(report: Report) -> str:
     text = [f'### test-ratchet coverage, cell {code(report.cell)}', '']
     if report.totals or report.unmeasured:
@@ -252,6 +284,7 @@ def summary(report: Report) -> str:
         text.append('No coverage was merged.')
     if report.left_out:
         text += ['', 'Left out of the merge:'] + [f'- {code(item)}' for item in report.left_out]
+    text += test_counts(report.tests) + failed_tests(report.tests)
     return '\n'.join(text) + '\n'
 
 

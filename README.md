@@ -926,6 +926,20 @@ covered and measurable lines, its figure, its floor and the result, and the
 shards left out, also when the step then fails for another reason, such as a
 pull request the API cannot resolve.
 
+### Test results
+
+The job summary and the pull request comment also show the tests of every cell
+the artifacts hold, gated or not, whether or not coverage was measured: a row
+per cell with how many passed, failed and were skipped, and the test time, the
+sum of every test's own seconds, so more than the clock time of shards and
+workers that run at once. They are read from the JUnit reports, those of failed
+shards included; the builds runner `cargo` reports are neither counted nor
+timed. `Shards counted` is how many of the cell's shards gave a report: `3 of 4`
+says that one uploaded no artifact, or wrote no report, and is missing from the
+row. A list below the table names each failed test as `classname::name`, or
+`file::name` where the report gives no class name. It holds at most 256 KiB,
+then says how many more there are.
+
 ### Records only rise
 
 With `records-only-rise` set to `true`, the step fails with status 1 when the
@@ -1065,11 +1079,11 @@ no added lines for is not named: a binary, a pure rename, a mode change, a
 deletion.
 GitHub lists at most 3000 files of a pull request, so the added lines of files
 past those are not counted. Text from the
-artifacts (cell and file names, shards left out, refusals) is shown as inline
+artifacts (cell, file and test names, shards left out, refusals) is shown as inline
 code in the comment and the job summary, so no link or mention in it renders;
 a `|` in a file name is escaped, so its row keeps its cells. A comment longer
-than GitHub accepts keeps the shards left out and the totals table and points
-at the job summary, which holds the whole text.
+than GitHub accepts keeps the shards left out, the totals table and the test
+counts and points at the job summary, which holds the whole text.
 
 The pull request is resolved from the event, never from an artifact: on a
 `workflow_run` event from the event's pull requests or, for a fork, from the

@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Sequence, Set, Tuple
 
-from test_ratchet import ConfigError, ccov, cobertura, paths
+from test_ratchet import ConfigError, ccov, cobertura, junit, paths
 
 WRAPPER = Path(__file__).with_name('rustc_wrapper.sh')
 INSTRUMENT = '-Cinstrument-coverage'
@@ -287,7 +287,7 @@ def run(repo: Path, spaces: Sequence[Workspace], extra: Tuple[List[str], List[st
         tests, objects = _built(folder / 'messages', repo, space.packages)
         for manifest, seconds in sorted(_build_seconds(folder / 'builds', repo).items()):
             if manifest in space.packages:
-                _suite(document, 'cargo build', manifest, seconds,
+                _suite(document, junit.BUILD, manifest, seconds,
                        [("the package's test targets", 'passed')])
         code = runs([sys.executable, '-I', '-c', TEE, str(folder / 'output'), *command,
                      '--no-fail-fast', *options, *(['--', *extra[1]] if extra[1] else [])],
