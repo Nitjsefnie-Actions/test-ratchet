@@ -2,7 +2,7 @@
 
 test-ratchet is three composite GitHub Actions that run a
 repository's tests in time-balanced shards with coverage, for Python, Node,
-shell and C or C++, and gate the coverage floor with a ratchet that only
+Rust, shell and C or C++, and gate the coverage floor with a ratchet that only
 tightens.
 
 ## Sub-actions
@@ -197,7 +197,7 @@ Its job is the `plan` job of the install block above.
 
 | Input | Required | Default | Meaning |
 |---|---|---|---|
-| `tests` | yes | | Newline-separated glob patterns relative to the repository root; `**` matches any number of directories. |
+| `tests` | yes | | Newline-separated glob patterns relative to the repository root; `**` matches any number of directories, and a pattern starting with `!` leaves out the files it matches. For `run`'s runner `cargo` they match the packages' `Cargo.toml` files (see cargo). |
 | `times` | no | none | Path, relative to the repository root, of the committed times file. |
 | `cell` | no | every cell in the times file | Newline-separated cell names to predict for. |
 | `shards` | one of the two | | Number of shards, an integer of at least 1. |
@@ -231,6 +231,8 @@ Its job is the `plan` job of the install block above.
   record for a file that no longer matches is ignored. A prediction below 0.001
   (seconds, or bytes without records) counts as 0.001, so files recorded at
   `0.0` or empty files take one shard each instead of all landing in the first.
+- A `Cargo.toml` counts as the size of its package's `.rs` files, those below its
+  directory and below no deeper `Cargo.toml`'s, in place of its own blob size.
 - `max-minutes`: N is the fewest shards for which, in every named cell with a
   recorded matched file, the largest predicted shard is at most that many
   minutes. A file predicted above the limit on its own gets a shard of its own
@@ -299,12 +301,12 @@ that shard.
 
 | Input | Required | Default | Meaning |
 |---|---|---|---|
-| `runner` | yes | | `pytest`, `vitest` or `node`. |
+| `runner` | yes | | `pytest`, `vitest`, `node` or `cargo`. |
 | `tests` | yes | | Newline-separated glob patterns of the test files, as in `plan`. |
 | `times` | no | none | Path, relative to the repository root, of the committed times file, as in `plan`. |
-| `cell` | no | `<runner OS>-<major.minor>` | One cell name. The version is that of the `python3` (or `python`) on `PATH` for `pytest` and of the `node` on `PATH` for `vitest` and `node`: `Linux-3.15`, `macOS-24.11`. |
+| `cell` | no | `<runner OS>-<major.minor>` | One cell name. The version is that of the `python3` (or `python`) on `PATH` for `pytest`, of the `node` on `PATH` for `vitest` and `node`, and of the `rustc` the repository root selects for `cargo`: `Linux-3.15`, `macOS-24.11`. |
 | `shard` | no | every matched file | `i/N` from `plan`'s matrix. |
-| `source` | no | the repository's own coverage configuration | Comma-separated sources whose coverage is measured: Python source roots for `pytest` (each becomes `--cov=<root>`), include globs for `vitest` (each becomes `--coverage.include=<glob>`). Every comma separates two entries, so write `a/**,b/**`, not a brace glob such as `{a,b}/**`. `node` refuses it: `javascript` narrows its report. |
+| `source` | no | the repository's own coverage configuration | Comma-separated sources whose coverage is measured: Python source roots for `pytest` (each becomes `--cov=<root>`), include globs for `vitest` (each becomes `--coverage.include=<glob>`). Every comma separates two entries, so write `a/**,b/**`, not a brace glob such as `{a,b}/**`. `node` refuses it: `javascript` narrows its report. So does `cargo`: `rust` names its files. |
 | `javascript` | no | every file the report holds | Comma-separated glob patterns, as in `tests` and split as `source` is, of the tracked files `coverage-javascript.xml` keeps, under every runner: `vitest`'s own report and the V8 dumps below are both narrowed to them, so `src/**/*.js` leaves out every file outside `src/` that a test process loaded. It only removes files: a matched file the report does not hold is not added, unless `javascript-all-files` is `true`. |
 | `javascript-code-only` | no | `false` | `true` leaves out of the lines converted from the V8 dumps below each line whose non-blank characters all belong to comments, under every runner (see JavaScript from V8 dumps); `vitest`'s own report is not filtered. `false` keeps every non-blank line. |
 | `javascript-any-character` | no | `false` | `true` counts a line converted from the V8 dumps below with the most hits of the innermost ranges holding any of its characters, so a line whose first character lies in an untaken branch reads covered when the rest of it ran; `false` counts the innermost range holding its first non-blank character (see JavaScript from V8 dumps). |
@@ -314,7 +316,8 @@ that shard.
 | `c` | no | none | Newline-separated glob patterns, as in `tests`, of tracked C and C++ sources and headers to measure from the gcov data, or with `c-binaries` the LLVM raw profiles, of the build the tests run (see C and C++). |
 | `c-profiles` | no | the repository root | The directory, relative to the repository root or absolute, under which the build compiled with `gcc --coverage` leaves its `.gcno` files, or with `c-binaries` the tests write their LLVM raw profiles. It needs `c`. |
 | `c-binaries` | no | none | Newline-separated paths, relative to the repository root or absolute, of the programs and shared libraries built with `clang -fprofile-instr-generate -fcoverage-mapping`: `c` is then read from LLVM raw profiles instead of gcov (see C and C++). It needs `c`. |
-| `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it. |
+| `rust` | no | none | Newline-separated glob patterns, as in `tests`, of the tracked `.rs` files to measure under runner `cargo` (see cargo). Linux and macOS only. |
+| `args` | no | none | Extra arguments for the runner, split as shell words and placed after the action's own, so `-n 0` overrides `pytest`'s worker count. `node` refuses it, and `cargo` takes them as `cargo test` does (see cargo). |
 | `deadline` | no | none | Minutes after the step starts at which the tests still running are interrupted, so the shard uploads the reports they wrote (see Deadline). |
 | `name` | no | `<cell>-<i>_<N>`, or `<cell>-all` | The artifact name suffix. |
 
@@ -375,12 +378,13 @@ do tests killed rather than interrupted.
 
 | File | Content |
 |---|---|
-| `manifest.json` | `{"schema_version": 1, "runner": "pytest"\|"vitest"\|"node", "cell": "<cell>", "shard": "i/N" or null, "files": [...], "passed": true\|false}`. `files` is the shard's sorted repository-relative paths. Always present. |
-| `junit.xml` | The runner's JUnit report, or the action's own under `node`, with a `file` attribute, a repository-relative path, set on every `<testcase>`. A case that matches none of the shard's files has none, and a warning names it. Absent when the runner wrote no report. |
+| `manifest.json` | `{"schema_version": 1, "runner": "pytest"\|"vitest"\|"node"\|"cargo", "cell": "<cell>", "shard": "i/N" or null, "files": [...], "passed": true\|false}`. `files` is the shard's sorted repository-relative paths. Always present. |
+| `junit.xml` | The runner's JUnit report, or the action's own under `node` and `cargo`, with a `file` attribute, a repository-relative path, set on every `<testcase>`. A case that matches none of the shard's files has none, and a warning names it. Absent when the runner wrote no report. |
 | `coverage-python.xml` | Cobertura line coverage of Python files, from `pytest`. |
 | `coverage-javascript.xml` | Cobertura line coverage of JavaScript files: `vitest`'s v8 report merged with the V8 dumps below, or the dumps alone under `pytest` and `node`, narrowed to the files `javascript` matches when it is set. |
 | `coverage-shell.xml` | Cobertura line coverage of the scripts `shell` matches. |
 | `coverage-c.xml` | Cobertura line coverage of the C and C++ files `c` matches. |
+| `coverage-rust.xml` | Cobertura line coverage of the Rust files `rust` matches, under `cargo`. |
 
 Each Cobertura file has `<sources><source>.</source></sources>` and
 repository-relative POSIX `filename`s with no leading `./`, whatever the runner
@@ -450,6 +454,60 @@ the repository is dropped. The reports are written when the tests fail too.
 - `coverage-javascript.xml` comes from the V8 dumps below alone, so it holds
   every tracked file a test process loaded, the test files included: narrow it
   with `javascript`. `source` and `args` are refused.
+
+### cargo
+
+```yaml
+with:
+  runner: cargo
+  tests: |
+    crates/**/Cargo.toml
+    !crates/left-out/Cargo.toml
+  times: .github/test-times.json
+  shard: ${{ matrix.shard }}
+  rust: crates/**/src/**/*.rs
+  args: --profile ci --features extra -- --test-threads 4
+```
+
+- A package is the unit a shard holds, named by its `Cargo.toml`: `tests`
+  matches those files, in `plan` and `run` alike, and a `!` pattern leaves a
+  package out. A matched `Cargo.toml` that holds no package, such as a virtual
+  workspace's root, is refused, so leave it out too. The packages may belong to
+  several workspaces.
+- The action runs `cargo test` for the shard's packages in their workspace's
+  root, so the repository's toolchain file and cargo configuration apply, and
+  each package's unit, integration, custom-`main` and documentation tests run in
+  the one shard that holds it. A failing test stops no other. Tests that do not
+  build fail the shard before any runs.
+- Each package is built with the features the whole workspace turns on in it,
+  read from `cargo metadata`, so its tests see the same features whichever
+  packages share its shard.
+- `args` is what `cargo test` takes: cargo's options, such as `--profile`,
+  `--features` or `--locked`, then after a `--` the test executables' own. An
+  option that chooses packages (`-p`, `--workspace`, `--exclude`,
+  `--manifest-path`) is refused, because the shard does.
+- A shard builds its own packages' tests and the libraries they depend on, not
+  the workspace. Shards share no build, so what they have in common is built
+  in each; a cache the consumer sets up (`RUSTC_WRAPPER: sccache`) is kept.
+  On a workspace of 1,000 packages and 18,000 tests, each of 16 measured shards
+  built in 5 to 13 minutes on a 4-core hosted runner and took at most 17 GiB of
+  disk, while the test executables of one shared build would be 81 GiB to hand
+  to the shards.
+- The JUnit report and the times come from what cargo prints. libtest reports no
+  time per test, so the seconds a test executable ran are shared equally among
+  its tests. A case named `the package's test targets` holds the CPU time their
+  build took over the machine's cores, so `plan` balances builds as well (not on
+  Windows). The libraries' own build is in no package's time: `plan` predicts a
+  shard without it, so set `max-minutes` that much lower.
+- With `rust` set, the workspace's own crates are built with
+  `-C instrument-coverage` through `RUSTC_WORKSPACE_WRAPPER` (one already set in
+  the environment still runs), and the files the patterns match are measured
+  with the toolchain's own `llvm-profdata` and `llvm-cov`: add its `llvm-tools`
+  component first (`rustup component add llvm-tools`). Without it a pair on
+  `PATH` is used, which must be of the compiler's LLVM version. Documentation
+  tests are measured too.
+- A repository with Rust and Python tests runs one job per runner. Give both the
+  same `cell` and each its own `name`, and `report` merges them into one report.
 
 ### JavaScript from V8 dumps
 
@@ -614,6 +672,23 @@ vitest, the action's selection following vitest 5.1, the version tested:
   that leaves no shard file to run warns.
 - A file named with a backslash cannot be loaded by vitest at all.
 
+cargo:
+
+- The tests of a `#[cfg(test)]` module lie in the file they test, so their lines
+  count as that file's. A procedural macro's expansion and a build script run
+  inside the build and are not measured.
+- A dependency outside the shard is built with the features the shard's packages
+  ask of it, not the workspace's: a test that needs more must say so in its own
+  `Cargo.toml`.
+- The environment's or the action's `RUSTC_WORKSPACE_WRAPPER` replaces one the
+  cargo configuration sets, and a `target.<triple>.rustdocflags` there leaves
+  documentation tests unmeasured.
+- Threads that run the same code contend for its coverage counters, so with
+  `rust` set a test that computes much can take up to fifty times as long. For
+  such packages `-- --test-threads 1` in `args` can be faster than all cores.
+- `--quiet` hides the names the report is read from, so a passing shard given it
+  fails, saying so.
+
 Shell:
 
 - Bash 5.2 and 5.3 are modelled, each by the way it reports a line number; an
@@ -667,7 +742,7 @@ These failures before the tests run, among others, exit with status 2; each
 prints one line naming the input, file or value at fault, and uploads no
 artifact:
 
-- `runner` is none of `pytest`, `vitest` and `node`, `cell` holds more than one line, or
+- `runner` is none of `pytest`, `vitest`, `node` and `cargo`, `cell` holds more than one line, or
   `shard` is not `i/N` with 1 <= i <= N <= 256;
 - `tests` is empty or no pattern matches a tracked file, or the times file is
   invalid (as in `plan`);
@@ -687,7 +762,12 @@ artifact:
 - `args` cannot be split as shell words;
 - `runner: vitest` without `node` on `PATH`, with a config the action refuses
   (see Limits), or with `args` that moved vitest's root;
-- `runner: node` with `source` or `args` set, or without `node` on `PATH`.
+- `runner: node` with `source` or `args` set, or without `node` on `PATH`;
+- `runner: cargo` with `source` set, with an `args` option that chooses packages,
+  without `cargo` and `rustc` on `PATH`, or with a `Cargo.toml` that holds no
+  package or that `cargo metadata` refuses;
+- `rust` is set with another runner or with `c-binaries`, no pattern matches a
+  tracked file, or the toolchain's LLVM tools are missing.
 
 `runner: vitest` with `vitest` or `@vitest/coverage-v8` not resolvable from the
 repository exits 1 naming the package, and uploads no artifact. So does a
@@ -734,6 +814,10 @@ is `false`:
   vitest configuration`;
 - `node exited <code> before running the shard's tests: check the node on PATH,
   which needs node:test's run(), and NODE_OPTIONS`;
+- `cargo exited <code> before the tests of <workspace> ran: they do not build, or
+  input args is not what cargo test takes`;
+- `cargo named none of the test executables it ran, so no test is reported: take
+  --quiet out of input args and the cargo configuration`;
 - `the shard was cut at input deadline <minutes> minutes, its tests unfinished:
   the reports they wrote by then are in the uploaded artifact` (see Deadline).
 
@@ -786,7 +870,7 @@ run, and no symlink in them is followed. A download that fails or finds none
 is repeated into the emptied directory, at most four times, after 5, 10, 20 and
 40 s; a run with no artifact is reported as such only after that. Per language
 (`python`, `javascript` for JavaScript and TypeScript, `shell`, `c` for C and
-C++) the Cobertura reports of the gated cell's artifacts are merged: a line is
+C++, `rust`) the Cobertura reports of the gated cell's artifacts are merged: a line is
 covered when any shard covered it. An artifact whose tests failed is not
 merged. The job summary and the log name every shard left out, a failed one and each `i/N` with no
 artifact.
@@ -848,7 +932,7 @@ With `records-only-rise` set to `true`, the step fails with status 1 when the
 thresholds file, compared with an earlier version of it:
 
 - lowers a `coverage.<language>.floor` or `measured`, or removes a record of
-  `python`, `javascript`, `shell` or `c`;
+  `python`, `javascript`, `shell`, `c` or `rust`;
 - holds a record that is new, or whose `measured` changed, with a `floor`
   below the one a raise would give that `measured`: `measured` minus G,
   rounded down to `precision` decimals and never below 0, G being the new
@@ -902,7 +986,7 @@ The thresholds file is the one this repository commits:
 ```
 
 `report` writes only `coverage.python`, `coverage.javascript`,
-`coverage.shell` and `coverage.c`; every other key keeps its value and order.
+`coverage.shell`, `coverage.c` and `coverage.rust`; every other key keeps its value and order.
 The file is rewritten as `json.dumps(indent=2)` output, so its own spacing is
 not kept and non-ASCII text is written as `\u` escapes. A record is
 `{"floor": F, "measured": M}`, plus `"cell"` where one is recorded; a new

@@ -1,4 +1,4 @@
-"""C and C++ line hits from gcov's .gcno and .gcda files, or llvm-cov's binaries and .profraw."""
+"""Line hits from gcov's .gcno and .gcda files, or llvm-cov's binaries and .profraw."""
 import json
 import os
 import subprocess
@@ -41,12 +41,12 @@ def _reports(output: str, profiles: Union[str, Path], repo: str,
     return reports
 
 
-def _tool(command: List[str], profiles: Union[str, Path], reading: str) -> str:
-    """The output of `command` run in `profiles`."""
+def _tool(command: List[str], where: Union[str, Path], reading: str, needs: str = 'c') -> str:
+    """The output of `command`, which input `needs` needs, run in `where`."""
     try:
-        done = subprocess.run(command, cwd=profiles, capture_output=True, text=True, check=False)
+        done = subprocess.run(command, cwd=where, capture_output=True, text=True, check=False)
     except OSError as error:
-        raise ConfigError(f'input c needs {command[0]} on PATH: {error}') from None
+        raise ConfigError(f'input {needs} needs {command[0]} on PATH: {error}') from None
     if done.returncode:
         said = done.stderr.strip()[-300:]
         raise ConfigError(f'{command[0]} exited {done.returncode} reading {reading}: {said!r}')
@@ -72,19 +72,23 @@ def _lcov(output: str, profiles: Union[str, Path], repo: str, wanted: Set[str]) 
     return report
 
 
-def _llvm(repo: str, profiles: Union[str, Path], wanted: Set[str],
-          binaries: Sequence[str]) -> Lines:
+def llvm(repo: str, where: Union[str, Path], wanted: Set[str], binaries: Sequence[str],
+         profiles: Union[str, Path], needs: str = 'c', tools: str = '') -> Lines:
+    """Hits of the `wanted` files the coverage mapping of `binaries` measures, a relative source
+    read from `where`; `tools` is the directory of the LLVM tools, '' for PATH."""
     raw = sorted(str(path.resolve()) for path in Path(profiles).rglob('*.profraw'))
     with tempfile.TemporaryDirectory() as scratch:
         # Without a .profraw, this one alone makes every line 0.
         empty, merged = Path(scratch, 'empty.proftext'), Path(scratch, 'merged.profdata')
         empty.write_text('', encoding='utf-8')
-        _tool(['llvm-profdata', 'merge', '-sparse', '-o', str(merged), str(empty), *raw],
-              profiles, f'the raw profiles under {profiles}')
-        output = _tool(['llvm-cov', 'export', '-format=lcov', f'-instr-profile={merged}',
-                        binaries[0], *(f'-object={binary}' for binary in binaries[1:])],
-                       profiles, 'the binaries input c-binaries names')
-    return _lcov(output, profiles, repo, wanted)
+        _tool([os.path.join(tools, 'llvm-profdata'), 'merge', '-sparse', '-o', str(merged),
+               str(empty), *raw], where, f'the raw profiles under {profiles}', needs)
+        output = _tool([os.path.join(tools, 'llvm-cov'), 'export', '-format=lcov',
+                        f'-instr-profile={merged}', binaries[0],
+                        *(f'-object={binary}' for binary in binaries[1:])], where,
+                       'the binaries ' + ('input c-binaries names' if needs == 'c'
+                                          else 'cargo built'), needs)
+    return _lcov(output, where, repo, wanted)
 
 
 def collect(repo: Union[str, Path], profiles: Union[str, Path], files: Sequence[str],
@@ -93,7 +97,7 @@ def collect(repo: Union[str, Path], profiles: Union[str, Path], files: Sequence[
     measure; a unit no test ran counts 0."""
     wanted = set(files)
     if binaries:
-        lines = _llvm(str(repo), profiles, wanted, binaries)
+        lines = llvm(str(repo), profiles, wanted, binaries, profiles)
         measures = 'no binary c-binaries names'
     else:
         notes = sorted(str(path.resolve()) for path in Path(profiles).rglob('*.gcno'))

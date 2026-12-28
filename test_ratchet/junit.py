@@ -12,6 +12,7 @@ from test_ratchet.xmlio import Source, read_xml
 class _Files:
 
     def __init__(self, files: Sequence[str]):
+        self.files = frozenset(files)
         self.index = paths.Index(files)
         self.by_module: Dict[str, List[Tuple[List[str], str]]] = defaultdict(list)
         for path in files:
@@ -19,7 +20,10 @@ class _Files:
             self.by_module[module[-1]].append((module, path))
 
     def as_path(self, text: str) -> Optional[str]:
-        segments = [part for part in times.normalise(text).split('/') if part]
+        text = times.normalise(text)
+        if text in self.files:
+            return text
+        segments = [part for part in text.split('/') if part]
         return self.index.match(segments)[0]
 
     def as_module(self, text: str) -> Optional[str]:

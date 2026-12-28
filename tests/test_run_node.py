@@ -156,7 +156,7 @@ class NodeRunTest(Fixtures):
 
     def test_what_runner_node_cannot_take_or_find_fails_before_any_test_runs(self):
         repo = self.project({'tests/x.test.mjs': one('x')})
-        for inputs, line in (({'runner': 'nose'}, 'runner must be pytest, vitest or node, got '),
+        for inputs, line in (({'runner': 'nose'}, 'runner must be pytest, vitest, node or cargo'),
                              ({'source': 'src/**'}, 'source is not taken by runner node: input'
                                                     ' javascript narrows its coverage report'),
                              ({'args': '--x'}, 'args is not taken by runner node: it takes no'

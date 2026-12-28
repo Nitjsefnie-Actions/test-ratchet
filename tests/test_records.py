@@ -24,7 +24,7 @@ GIT = shutil.which('git')
 DOCUMENT = {'schema_version': 1, 'other': {'kept': [1]},
             'coverage': {'go': {'any': 'shape'},
                          'python': {'floor': 85.0, 'measured': 86.5, 'note': 'kept', 'cell': 'c'},
-                         'rust': {'any': 'shape'}},
+                         'ruby': {'any': 'shape'}},
             'last': True}
 RECORDED_TIMES = {'schema_version': 1, 'cells': {
     'c': {'tests/test_a.py': 4.0, 'tests/test_b.py': 10.0}, 'gone': {'x.py': 1.0}}}
@@ -233,7 +233,7 @@ class RatchetTest(RecordsCase):
         result, _ = self.report(times='new/times.json', hysteresis='0', gap='0.5')
         self.assertEqual(result.returncode, 0, result.stderr)
         coverage = json.loads(self.remote_file(THRESHOLDS))['coverage']
-        self.assertEqual(list(coverage), ['go', 'python', 'rust', 'shell'])
+        self.assertEqual(list(coverage), ['go', 'python', 'ruby', 'shell'])
         self.assertEqual(coverage['shell'], {'floor': 74.5, 'measured': 75.0, 'cell': 'c'})
         self.assertEqual(coverage['python'], DOCUMENT['coverage']['python'])
         self.assertEqual(json.loads(self.remote_file('new/times.json')), {

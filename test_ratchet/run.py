@@ -13,10 +13,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path, PurePath
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import IO, Any, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import quote
 
-from test_ratchet import ConfigError, ccov, cobertura, ghio, junit, shellcov, split, v8
+from test_ratchet import ConfigError, cargo, ccov, cobertura, ghio, junit, shellcov, split, v8
+from test_ratchet.node_test import NODE_TEST
 from test_ratchet.plan import repository_root
 from test_ratchet.report import flag
 
@@ -96,49 +97,10 @@ NODE = ("const r = p => { try { return require.resolve(p, { paths: [process.argv
         " const v = r('vitest/package.json');"
         " console.log(JSON.stringify([process.versions.node, v, v && require('path').join(v, '..',"
         " require(v).bin.vitest), r('@vitest/coverage-v8/package.json')]));")
-# run() takes each file as a path, where `node --test <path>` reads it as a glob. Node 22's junit
-# reporter names no case's file, so this one writes it from the events. A test child inherits
-# the driver's own node options, -e among them, so the driver is a file.
-NODE_TEST = r"""import { createWriteStream, readFileSync } from 'node:fs';
-import { run } from 'node:test';
-import { spec } from 'node:test/reporters';
-const [list, report] = process.argv.slice(2);
-const text = (value) => String(value)
-  .replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
-  .replace(/[&<>"\t\n\r]/g, (c) => `&#${c.charCodeAt(0)};`);
-async function* junit(events) {
-  yield '<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n';
-  // A test's children report before it: had[n], the test at nesting n reported one.
-  const had = [];
-  for await (const { type, data } of events) {
-    if (type !== 'test:pass' && type !== 'test:fail') continue;
-    const parent = had[data.nesting];
-    [had[data.nesting], had[data.nesting - 1]] = [false, true];
-    // A case is a leaf test, or a suite that failed with no test inside to say so.
-    if (!parent && (data.details.type !== 'suite' || type === 'test:fail')) {
-      const end = data.skip !== undefined || data.todo !== undefined ? '<skipped/>'
-        : type === 'test:fail' ? `<failure message="${text(data.details.error.message)}"/>` : '';
-      yield `<testcase name="${text(data.name)}" file="${text(data.file)}"`
-        + ` time="${data.details.duration_ms / 1000}">${end}</testcase>\n`;
-    }
-  }
-  yield '</testsuites>\n';
-}
-// Failed until a summary says otherwise, so a Node without test:summary fails closed.
-process.exitCode = 1;
-// Input deadline's interrupt ends the run as a whole, so the report is still complete XML.
-const stop = new AbortController();
-for (const name of ['SIGINT', 'SIGBREAK']) process.once(name, () => stop.abort());
-const stream = run({ files: JSON.parse(readFileSync(list, 'utf-8')), signal: stop.signal });
-// node --test's status, from the last summary, the whole run's: a failing todo test fires
-// test:fail and fails nothing.
-stream.on('test:summary', (summary) => { process.exitCode = summary.success ? 0 : 1; });
-stream.compose(spec).pipe(process.stdout);
-stream.compose(junit).pipe(createWriteStream(report));
-"""
-RUNNERS = ('pytest', 'vitest', 'node')
-REFUSED = {'source': 'input javascript narrows its coverage report',
-           'args': "it takes no options and runs exactly the shard's files"}
+RUNNERS = ('pytest', 'vitest', 'node', 'cargo')
+REFUSED = {'node': {'source': 'input javascript narrows its coverage report',
+                    'args': "it takes no options and runs exactly the shard's files"},
+           'cargo': {'source': 'input rust names the files to measure'}}
 
 
 GRACE = 30  # seconds interrupted tests get to write their reports before they are killed
@@ -172,19 +134,21 @@ class Deadline:
             started = time.monotonic() - float(os.environ.get('TEST_RATCHET_ELAPSED') or 0)
             self.at = started + minutes * 60
 
-    def run(self, command: List[str], repo: Path, env: Mapping[str, str]) -> int:
+    def run(self, command: List[str], repo: Path, env: Mapping[str, str],
+            stdout: Optional[IO[bytes]] = None) -> int:
         """The tests' exit status, `command` run in its own process group when a deadline is set,
         interrupted at it and killed GRACE seconds later."""
         if self.at is None:
-            return subprocess.run(command, cwd=repo, env=env, check=False).returncode
+            return subprocess.run(command, cwd=repo, env=env, stdout=stdout, check=False).returncode
         if time.monotonic() >= self.at:
             self.cut = True
             return 1
         if sys.platform == 'win32':
-            tests = subprocess.Popen(command, cwd=repo, env=env,
+            tests = subprocess.Popen(command, cwd=repo, env=env, stdout=stdout,
                                      creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         else:
-            tests = subprocess.Popen(command, cwd=repo, env=env, start_new_session=True)
+            tests = subprocess.Popen(command, cwd=repo, env=env, stdout=stdout,
+                                     start_new_session=True)
         with tests:
             try:
                 return tests.wait(timeout=self.at - time.monotonic())
@@ -371,9 +335,11 @@ def run() -> None:
     if runner not in RUNNERS:
         raise ConfigError(f'input runner must be {", ".join(RUNNERS[:-1])} or {RUNNERS[-1]},'
                           f' got {runner!r}')
-    for name, why in REFUSED.items() if runner == 'node' else ():
+    for name, why in REFUSED.get(runner, {}).items():
         if _input(name.upper()):
-            raise ConfigError(f'input {name} is not taken by runner node: {why}')
+            raise ConfigError(f'input {name} is not taken by runner {runner}: {why}')
+    if _input('RUST') and runner != 'cargo':
+        raise ConfigError('input rust needs runner cargo')
     code_only, any_character = flag('javascript-code-only'), flag('javascript-any-character')
     all_files = flag('javascript-all-files')
     pattern = _input('JAVASCRIPT_DATA_LINES')
@@ -384,8 +350,10 @@ def run() -> None:
             from None
     deadline = Deadline()
     repo = repository_root()
-    node = _node(repo, runner) if runner != 'pytest' else None
-    cell = _cell(node[0] if node else platform.python_version())
+    extra = cargo.arguments(_args()) if runner == 'cargo' else ([], [])
+    node = _node(repo, runner) if runner in ('vitest', 'node') else None
+    cell = _cell(node[0] if node else cargo.version(repo) if runner == 'cargo'
+                 else platform.python_version())
     shard: Optional[str] = None
     if _input('SHARD'):
         shard = '{}/{}'.format(*split.parse_shard(_input('SHARD')))
@@ -410,6 +378,16 @@ def run() -> None:
     for binary in binaries:
         if not os.path.isfile(binary):
             raise ConfigError(f'input c-binaries {binary} is not a file')
+    if _input('RUST') and binaries:
+        raise ConfigError('input rust and input c-binaries both set where LLVM raw profiles go:'
+                          ' measure them in two jobs')
+    rust = split.match(split.parse_patterns(_input('RUST'), 'rust'), split.tracked_files(repo),
+                       'rust') if _input('RUST') else []
+    if rust and os.name == 'nt':
+        ghio.notice('rust coverage is Linux and macOS only: nothing is measured for input rust')
+        rust = []
+    spaces = cargo.workspaces(repo, files, extra[0], bool(rust)) \
+        if runner == 'cargo' else []
     name = _input('NAME') or f'{cell}-{shard.replace("/", "_") if shard else "all"}'
     top = Path(tempfile.mkdtemp(prefix='test-ratchet-run-', dir=temp))
     artifact, work = top / 'artifact', top / 'work'
@@ -431,10 +409,16 @@ def run() -> None:
         print(f'test-ratchet run: cell {cell}, shard {shard or "all"}: ' + ', '.join(files),
               flush=True)
         env = child_env(added)
-        returncode, report, meaning = (
-            _pytest(repo, files, work, env, deadline) if node is None
-            else _vitest(repo, files, work, env, node, deadline) if runner == 'vitest'
-            else _node_test(repo, files, work, env, deadline))
+        measures: List[Any] = []
+        report = work / 'coverage.xml'
+        if runner == 'cargo':
+            returncode, meaning, measures = cargo.run(repo, spaces, extra, work, env,
+                                                      deadline.run, rust)
+        else:
+            returncode, report, meaning = (
+                _pytest(repo, files, work, env, deadline) if node is None
+                else _vitest(repo, files, work, env, node, deadline) if runner == 'vitest'
+                else _node_test(repo, files, work, env, deadline))
     finally:
         shellcov.disarm()
     unread: List[str] = []
@@ -456,6 +440,10 @@ def run() -> None:
     _write(artifact / 'coverage-javascript.xml', javascript)
     try:
         _write(artifact / 'coverage-shell.xml', shellcov.collect(repo, shell, shell_logs, scripts))
+    except ConfigError as error:
+        unread.append(str(error))
+    try:
+        _write(artifact / 'coverage-rust.xml', cargo.coverage(repo, measures, rust))
     except ConfigError as error:
         unread.append(str(error))
     try:

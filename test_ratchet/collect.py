@@ -6,8 +6,8 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tup
 
 from test_ratchet import ConfigError, cobertura, ghio, split
 
-LANGUAGES = ('python', 'javascript', 'shell', 'c')
-RUNNERS = ('pytest', 'vitest', 'node')
+LANGUAGES = ('python', 'javascript', 'shell', 'c', 'rust')
+RUNNERS = ('pytest', 'vitest', 'node', 'cargo')
 
 
 class ArtifactError(ConfigError):
@@ -139,19 +139,22 @@ def left_out(artifacts: Sequence[Artifact], cell: str) -> List[str]:
                for index in range(1, count + 1) if (runner, index) not in seen])
 
 
+def _coverage(name: str, path: Path, repo: Path) -> cobertura.Lines:
+    try:
+        return cobertura.parse(path, repo)
+    except ConfigError as error:
+        raise ArtifactError(f'artifact {name}: {error}') from None
+
+
 def merge(artifacts: Sequence[Artifact], cell: str, repo: Path) -> Dict[str, cobertura.Lines]:
     """Per language measured, the coverage of `cell`'s passed artifacts merged."""
     merged = {}
     for language in LANGUAGES:
-        reports = []
-        for artifact in artifacts:
-            if artifact.cell == cell and artifact.passed:
-                path = payload(artifact.name, artifact.path / f'coverage-{language}.xml')
-                if path:
-                    try:
-                        reports.append(cobertura.parse(path, repo))
-                    except ConfigError as error:
-                        raise ArtifactError(f'artifact {artifact.name}: {error}') from None
-        if reports:
-            merged[language] = cobertura.merge(reports)
+        held = [(artifact.name, path) for artifact in artifacts
+                if artifact.cell == cell and artifact.passed
+                for path in [payload(artifact.name, artifact.path / f'coverage-{language}.xml')]
+                if path]
+        if held:
+            # One report in memory at a time: a large workspace's shards each hold most of it.
+            merged[language] = cobertura.merge(_coverage(*item, repo) for item in held)
     return merged
