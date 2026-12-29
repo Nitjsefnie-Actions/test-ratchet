@@ -87,11 +87,8 @@ jobs:
       - name: Check the README pins match this repository's own consumer pin
         # Dependabot never edits markdown, so a bump of test-ratchet-comment.yml's
         # pin goes red here until every README pin carries the same release
-        # SHA: the target is the pin this repository consumes, never the latest
-        # release, so a release reddens no pull request until the README
-        # catches up. Not the readme-pin action: it reads one `uses: <action>@`
-        # line and wants one of the two newest releases, while this README pins
-        # the `plan`, `run` and `report` sub-actions on five lines.
+        # SHA. readme-pin.yml holds the README's `plan` pin to one of the two
+        # newest releases, and this step carries that to the other sub-actions.
         shell: bash
         run: |
           # grep exits 1 on no match, and this shell runs with -e and
