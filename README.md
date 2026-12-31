@@ -47,7 +47,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@6e695916cd12b313beaa329f8dfcbecdd762814e # v2.9.0
+        uses: Nitjsefnie-Actions/test-ratchet/plan@58c46140af3c584d041b75a32b20f2643916cd76 # v2.9.1
         with:
           tests: tests/**/test_*.py
           times: .github/test-times.json
@@ -69,7 +69,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -r requirements.txt
-      - uses: Nitjsefnie-Actions/test-ratchet/run@6e695916cd12b313beaa329f8dfcbecdd762814e # v2.9.0
+      - uses: Nitjsefnie-Actions/test-ratchet/run@58c46140af3c584d041b75a32b20f2643916cd76 # v2.9.1
         with:
           runner: pytest
           tests: tests/**/test_*.py
@@ -91,7 +91,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@6e695916cd12b313beaa329f8dfcbecdd762814e # v2.9.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@58c46140af3c584d041b75a32b20f2643916cd76 # v2.9.1
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
@@ -134,7 +134,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@6e695916cd12b313beaa329f8dfcbecdd762814e # v2.9.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@58c46140af3c584d041b75a32b20f2643916cd76 # v2.9.1
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
@@ -176,7 +176,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@6e695916cd12b313beaa329f8dfcbecdd762814e # v2.9.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@58c46140af3c584d041b75a32b20f2643916cd76 # v2.9.1
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
