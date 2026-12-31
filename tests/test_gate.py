@@ -3,14 +3,13 @@ import shutil
 from functools import partial
 
 from _github_double import answer
-from _report_harness import COVERAGE, HEAD, OTHER, RUN, ReportCase, commit, thresholds
+from _report_harness import COVERAGE, FORK, HEAD, OTHER, RUN, ReportCase, commit, thresholds
 from test_collect import artifact
 
 
 class WorkflowRunGateTest(ReportCase):
     def test_a_gating_run_fails_and_refuses_as_a_pull_request_run_does(self):
         high, good = commit(self.repo, thresholds(75.0)), self.artifacts / 'test-ratchet-c-all'
-        fork = {**RUN, 'pull_requests': [], 'head_repository': {'full_name': 'fork/r'}}
         held = ('GET', f'/repos/fork/r/commits/{HEAD}/pulls?per_page=100')
         mine = {'base': {'repo': {'full_name': 'o/r'}}}
         api = self.api.routes.update
@@ -29,11 +28,14 @@ class WorkflowRunGateTest(ReportCase):
             (RUN, None, 'd', 'no downloaded artifact is of cell d', 2, 'refused'),
             (RUN, None, lambda: api({('GET', '/repos/o/r/pulls/7'): answer({}, 500)}),
              'pulls/7 answered 500', 2, ''),
-            ({**fork, 'head_repository': None}, None, None, 'the workflow_run payload has no',
+            ({**FORK, 'head_repository': None}, None, None, 'the workflow_run payload has no',
              2, ''),
-            (fork, None, lambda: api({held: answer([])}), f'0 pull requests of o/r hold {HEAD}',
+            # Merged since the run: no open pull request, one the head repository names.
+            (FORK, None, lambda: api({held: answer([{'number': 7, **mine}])}), 'floor 70.0', 0,
+             'pass'),
+            (FORK, None, lambda: api({held: answer([])}), f'0 pull requests of o/r hold {HEAD}',
              2, ''),
-            (fork, None, lambda: api({held: answer([{'number': 7, **mine},
+            (FORK, None, lambda: api({held: answer([{'number': 7, **mine},
                                                     {'number': 8, **mine}])}),
              f'2 pull requests of o/r hold {HEAD}', 2, ''),
             (RUN, None, lambda: api(self.pull(head=OTHER)),

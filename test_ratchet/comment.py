@@ -3,6 +3,7 @@ import json
 import os
 import re
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from urllib.parse import quote
 
 from test_ratchet import ConfigError, cobertura, ghio, github, report
 from test_ratchet.report import code
@@ -103,11 +104,20 @@ def _resolve(client: github.Client, repo: str, name: str, event: Dict[str, Any],
         else:
             run = event['workflow_run']
             head = run['head_sha']
-            numbers = {item['number'] for item in run['pull_requests']}
+            # In a fork's own runs the event also lists its upstream's pull request.
+            numbers = {item['number'] for item in run['pull_requests']
+                       if item['base']['repo']['url'].endswith(f'/repos/{repo}')}
             if not numbers:
-                # A fork's pull request is not in the event: the head repository names it, and
-                # a deleted fork leaves none, so no pull request is the destination.
-                gone = run['head_repository'] is None
+                # A fork's pull request is not in the event: its head branch names an open one,
+                # and a deleted fork leaves none, so no pull request is the destination.
+                fork = run['head_repository']
+                gone = fork is None
+                label = quote(f'{fork["owner"]["login"]}:{run["head_branch"]}', safe=':/')
+                held = client.pages(f'repos/{repo}/pulls?head={label}&state=open&per_page=100')
+                numbers = {item['number'] for item in held if item['head']['sha'] == head}
+            if not numbers:
+                # One merged since: the head repository names it, but never an open one whose
+                # commit its default branch holds.
                 held = client.pages(f'repos/{run["head_repository"]["full_name"]}/commits/{head}'
                                     '/pulls?per_page=100')
                 numbers = {item['number'] for item in held

@@ -7,8 +7,8 @@ import zipfile
 from unittest import mock
 
 from _github_double import answer
-from _report_harness import BOT, COVERAGE, EARLIER, EVENT, FILES, HEAD, LATER, LISTED, OTHER, \
-    PATCH_A, PATCH_B, RUN, TABLE, THRESHOLDS, ReportCase, commit, thresholds
+from _report_harness import BOT, COVERAGE, EARLIER, EVENT, FILES, FORK, HEAD, LATER, LISTED, \
+    OPEN, OTHER, PATCH_A, PATCH_B, RUN, TABLE, THRESHOLDS, ReportCase, commit, holding, thresholds
 from test_collect import artifact
 from test_ratchet import ConfigError, collect, comment, github, report
 
@@ -116,23 +116,21 @@ class CommentTest(ReportCase):
         # The pull request's base holds a floor of 75; its own head lowered it to 50.
         base = commit(self.repo, thresholds(75.0))
         commit(self.repo, thresholds(50.0))
-        pulls = f'/repos/fork/r/commits/{HEAD}/pulls?per_page=100'
-        self.api.routes.update({('GET', pulls): answer([
-            {'number': 3, 'base': {'repo': {'full_name': 'fork/r'}}},
-            {'number': 7, 'base': {'repo': {'full_name': 'o/r'}}}])})
+        # From the fork's default branch, whose commits' lookup in the fork answers no open one.
+        self.api.routes[OPEN] = answer([{'number': 3, 'head': {'sha': OTHER}},
+                                        {'number': 7, 'head': {'sha': HEAD}}])
         self.thread(base=base)
-        run = {'event': 'pull_request', 'head_sha': HEAD, 'pull_requests': [],
-               'head_repository': {'full_name': 'fork/r'}}
-        result, summary = self.report('workflow_run', {'workflow_run': run})
+        result, summary = self.report('workflow_run', {'workflow_run': FORK})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f'below the floor 75.0 (thresholds file {THRESHOLDS} at base-ref {base})',
                       result.stderr)
         self.assertIn('a workflow_run event only comments', result.stdout)
         self.assertIn('| python | 5 / 7 | 71.4% | 75.0 | fail |', summary)
-        self.assertEqual(self.api.calls()[:2], [f'GET {pulls}', 'GET /repos/o/r/pulls/7'])
+        self.assertEqual(self.api.calls()[:2], [' '.join(OPEN), 'GET /repos/o/r/pulls/7'])
         self.assertEqual(self.comments[0]['body'], self.body(base, '75.0', 'fail'))
         self.api.requests.clear()
-        run['pull_requests'] = [{'number': 7}]
+        # The event can also list a pull request of the repository this one is a fork of.
+        run = {**FORK, 'pull_requests': holding(8, repo='upstream/r') + holding(7)}
         result, _ = self.report('workflow_run', {'workflow_run': run})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.api.calls()[0], 'GET /repos/o/r/pulls/7')
@@ -190,18 +188,16 @@ class CommentTest(ReportCase):
         self.api.routes.update(self.pull(head=OTHER))
         empty = f'/repos/fork/r/commits/{HEAD}/pulls?per_page=100'
         self.api.routes[('GET', empty)] = answer([])
-        run = {'event': 'pull_request', 'head_sha': HEAD, 'head_repository': {
-            'full_name': 'fork/r'}}
         for name, event, calls, notice in (
                 ('pull_request', {'pull_request': {'number': 7, 'head': {'sha': HEAD}}},
                  ['GET /repos/o/r/pulls/7'], f'#7 is at {OTHER}, not at the run\'s head {HEAD}'),
-                ('workflow_run', {'workflow_run': {**run, 'pull_requests': [{'number': 7}]}},
+                ('workflow_run', {'workflow_run': RUN},
                  ['GET /repos/o/r/pulls/7'], f'#7 is at {OTHER}, not at the run\'s head {HEAD}'),
-                ('workflow_run', {'workflow_run': {**run, 'pull_requests': []}}, [f'GET {empty}'],
+                ('workflow_run', {'workflow_run': FORK}, [' '.join(OPEN), f'GET {empty}'],
                  f'0 pull requests of o/r hold {HEAD}'),
-                ('workflow_run', {'workflow_run': {**run, 'pull_requests': [
-                    {'number': 7}, {'number': 8}]}}, [], f'2 pull requests of o/r hold {HEAD}'),
-                ('workflow_run', {'workflow_run': {**run, 'event': 'push'}}, [], ''),
+                ('workflow_run', {'workflow_run': {**RUN, 'pull_requests': holding(7, 8)}}, [],
+                 f'2 pull requests of o/r hold {HEAD}'),
+                ('workflow_run', {'workflow_run': {**RUN, 'event': 'push'}}, [], ''),
                 ('push', {'repository': {'default_branch': 'main'}}, [], '')):
             with self.subTest(name=name, event=event):
                 self.api.requests.clear()

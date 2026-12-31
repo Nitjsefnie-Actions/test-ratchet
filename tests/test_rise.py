@@ -9,7 +9,7 @@ import unittest
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from _report_harness import HEAD, THRESHOLDS, ReportCase, commit, rev
+from _report_harness import HEAD, THRESHOLDS, ReportCase, commit, holding, rev
 from test_ratchet import ConfigError, rise
 from test_split import git
 
@@ -164,7 +164,7 @@ class ThresholdsCase(ReportCase):
 
     def gating(self, head, environ=None, **inputs):
         self.thread(head=head)
-        run = {'event': 'pull_request', 'head_sha': head, 'pull_requests': [{'number': 7}]}
+        run = {'event': 'pull_request', 'head_sha': head, 'pull_requests': holding(7)}
         return self.report('workflow_run', {'workflow_run': run}, {**self.path, **(environ or {})},
                            github_token=TOKEN, records_only_rise='true', **inputs)
 
@@ -291,7 +291,7 @@ class RecordsOnlyRiseTest(ThresholdsCase):
         for inputs, event in (({}, 'pull_request'), ({'workflow_run_gate': 'true'}, 'push')):
             with self.subTest(inputs=inputs, event=event):
                 self.thread(head=head)
-                run = {'event': event, 'head_sha': head, 'pull_requests': [{'number': 7}]}
+                run = {'event': event, 'head_sha': head, 'pull_requests': holding(7)}
                 result, _ = self.report('workflow_run', {'workflow_run': run}, self.path,
                                         records_only_rise='true', **inputs)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -384,7 +384,3 @@ class RecordsOnlyRiseTest(ThresholdsCase):
             records_only_rise='true')
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn(f"the pull request's head {HEAD} is not in the checkout", result.stderr)
-
-
-if __name__ == '__main__':
-    unittest.main()
