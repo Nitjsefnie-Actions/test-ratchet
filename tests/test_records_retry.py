@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_ratchet import pauses, ratchet, rise
+from test_ratchet import ghio, ratchet, rise
 from test_records import RecordsCase
 
 
@@ -62,7 +62,7 @@ class PushRetryTest(RecordsCase):
             self.assertEqual([call.args[0] for call in sleep.call_args_list], slept)
         with mock.patch.dict(os.environ):
             os.environ.pop('TEST_RATCHET_PAUSES', None)
-            self.assertEqual(pauses(), [5, 10, 20, 40, None])
+            self.assertEqual(ghio.pauses(), [5, 10, 20, 40, None])
 
 
 if __name__ == '__main__':

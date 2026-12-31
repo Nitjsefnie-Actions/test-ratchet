@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List
 
-from test_ratchet import ConfigError, github
+from test_ratchet import ConfigError, ghio, github
 from test_ratchet.report import env_input
 
 PREFIX = 'test-ratchet-'
@@ -41,7 +41,7 @@ def fetch(client: github.Client, repo: str, item: Dict[str, Any], folder: Path) 
     else:
         # Uploaded unarchived: report refuses it.
         (folder / name).write_bytes(data)
-    print(f'test-ratchet report: downloaded {name} (ID {number}, created {item["created_at"]})')
+    ghio.log(f'test-ratchet report: downloaded {name} (ID {number}, created {item["created_at"]})')
 
 
 def main() -> int:
@@ -55,6 +55,6 @@ def main() -> int:
                 raise ConfigError(f'{item["name"]!r} is no artifact name upload-artifact accepts')
             fetch(client, repo, item, root if len(found) == 1 else root / item['name'])
     except ConfigError as error:
-        print(f'test-ratchet report: {error}', file=sys.stderr)
+        ghio.log(f'test-ratchet report: {error}', sys.stderr)
         return 2
     return 0

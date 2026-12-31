@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Any, List, Optional, Tuple
 
-from test_ratchet import ConfigError, pauses, wait
+from test_ratchet import ConfigError, ghio
 
 FAILURES = (OSError, http.client.HTTPException)
 NEXT = re.compile(r'<([^<>]+)>;\s*rel="next"')
@@ -43,14 +43,14 @@ class Client:
         self.base = (os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
 
     def _open(self, method: str, url: str, body: Any = None) -> Tuple[bytes, str]:
-        for pause in pauses() if self.retried else [None]:
+        for pause in ghio.pauses() if self.retried else [None]:
             try:
                 return self._once(method, url, body)
             except ConfigError as error:
                 if pause is None or not transient(method, error):
                     raise
-                wait(pause, f'GitHub API {method} {url}', str(error))
-        raise AssertionError('pauses() ends with None')
+                ghio.wait(pause, f'GitHub API {method} {url}', str(error))
+        raise AssertionError('ghio.pauses() ends with None')
 
     def _once(self, method: str, url: str, body: Any) -> Tuple[bytes, str]:
         request = urllib.request.Request(

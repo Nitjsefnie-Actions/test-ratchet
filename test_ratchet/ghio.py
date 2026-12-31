@@ -1,6 +1,10 @@
 """Step outputs, step summaries and log annotations for every entry point."""
 import os
+import re
+import sys
+import time
 import uuid
+from typing import List, Optional, TextIO
 
 from test_ratchet import ConfigError
 
@@ -40,3 +44,19 @@ def notice(message: str) -> None:
 
 def warning(message: str) -> None:
     _annotate('warning', message)
+
+
+def log(message: str, file: Optional[TextIO] = None) -> None:
+    """The runner runs `::` opening a line and `##[` anywhere."""
+    print(re.sub(r'[\r\n]', ' ', message).replace('##[', '## ['), file=file, flush=True)
+
+
+def pauses() -> List[Optional[float]]:
+    """Seconds before each further try, then None for the last."""
+    found = os.environ.get('TEST_RATCHET_PAUSES')
+    return [*map(float, (found if found is not None else '5 10 20 40').split()), None]
+
+
+def wait(pause: float, what: str, why: str) -> None:
+    log(f'test-ratchet: {what} failed, trying again in {pause:g} s: {why}', sys.stderr)
+    time.sleep(pause)

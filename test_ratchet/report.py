@@ -299,7 +299,7 @@ def main() -> int:
         try:
             comment.check(token, name, outcome)
         except ConfigError as error:
-            print(f'test-ratchet report: {error}', file=sys.stderr)
+            ghio.log(f'test-ratchet report: {error}', sys.stderr)
             return 2
     return status
 
@@ -333,26 +333,26 @@ def _report(key: str, token: str) -> Tuple[int, Any]:
         ghio.add_summary(summary(result))
     except ConfigError as error:
         for held in (held for held in (lookup, refusal) if held):
-            print(f'test-ratchet report: {held}', file=sys.stderr)
+            ghio.log(f'test-ratchet report: {held}', sys.stderr)
         status, wrote = _refused(error, pull, gating)
         return status, wrote or outcome
     if lookup:
         if refusal:
-            print(f'test-ratchet report: {refusal}', file=sys.stderr)
+            ghio.log(f'test-ratchet report: {refusal}', sys.stderr)
         return _refused(lookup, None, gating)[0], outcome
     for item in result.left_out:
         ghio.warning(f'left out of the merge: {item}')
     for total in result.totals:
-        print(f'test-ratchet report: {total.language} {total.shown}% ({total.covered} /'
-              f' {total.measurable} lines), floor '
-              + ('none' if total.floor is None else f'{total.floor}{total.note}'))
+        ghio.log(f'test-ratchet report: {total.language} {total.shown}% ({total.covered} /'
+                 f' {total.measurable} lines), floor '
+                 + ('none' if total.floor is None else f'{total.floor}{total.note}'))
     below = [total for total in result.totals if total.below]
     for total in below:
-        print(f'test-ratchet report: {total.language} coverage {total.shown}% is below the'
-              f' floor {total.floor}{total.note} ({result.source})', file=sys.stderr)
+        ghio.log(f'test-ratchet report: {total.language} coverage {total.shown}% is below the'
+                 f' floor {total.floor}{total.note} ({result.source})', sys.stderr)
     for language, floor in result.unmeasured.items():
-        print(f'test-ratchet report: {language} has a recorded floor {floor} but nothing'
-              f' measured it ({result.source})', file=sys.stderr)
+        ghio.log(f'test-ratchet report: {language} has a recorded floor {floor} but nothing'
+                 f' measured it ({result.source})', sys.stderr)
     failing = bool(below or result.unmeasured)
     try:
         if pull:
@@ -367,14 +367,14 @@ def _report(key: str, token: str) -> Tuple[int, Any]:
             return 0, outcome
         lowered, basis = rise.lowered(token, pull, gating, precision) if rises else ([], '')
         for line in lowered:
-            print(f'test-ratchet report: {line} ({basis})', file=sys.stderr)
+            ghio.log(f'test-ratchet report: {line} ({basis})', sys.stderr)
         if lowered:
             ghio.add_summary(f'### test-ratchet records-only-rise refused\n\nThe {basis}:\n\n'
                              + ''.join(f'- {line}\n' for line in lowered))
         return (1 if failing or lowered else ratchet.ratchet(result, key, precision)), outcome
     except ConfigError as error:
         if refusal:
-            print(f'test-ratchet report: {refusal}', file=sys.stderr)
+            ghio.log(f'test-ratchet report: {refusal}', sys.stderr)
         if pull and not outcome:
             outcome = comment.unwritten(pull, error)
         return _refused(error, None, gating)[0], outcome
@@ -382,7 +382,7 @@ def _report(key: str, token: str) -> Tuple[int, Any]:
 
 def _refused(error: ConfigError, pull: Any = None, gating: bool = False) -> Tuple[int, Any]:
     from test_ratchet import comment
-    print(f'test-ratchet report: {error}', file=sys.stderr)
+    ghio.log(f'test-ratchet report: {error}', sys.stderr)
     if isinstance(error, collect.ArtifactError):
         ghio.add_summary('### test-ratchet report refused the artifacts\n\n'
                          + code(str(error)) + '\n')
@@ -398,6 +398,6 @@ def _refused(error: ConfigError, pull: Any = None, gating: bool = False) -> Tupl
     try:
         outcome = pull and comment.refusal(pull, str(error))
     except ConfigError as failed:
-        print(f'test-ratchet report: {failed}', file=sys.stderr)
+        ghio.log(f'test-ratchet report: {failed}', sys.stderr)
         return 2, comment.unwritten(pull, failed)
     return (2 if gating else 0), outcome

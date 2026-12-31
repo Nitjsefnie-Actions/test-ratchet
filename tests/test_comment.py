@@ -172,6 +172,13 @@ class CommentTest(ReportCase):
                 self.assertEqual(len(refused), int(not code and 'pulls/7' not in named
                                                    and event is RUN))
 
+    def test_text_from_an_artifact_starts_no_workflow_command(self):
+        artifact(self.artifacts, 'test-ratchet-c-all', junit='<testcase time="nan" name="x&#10;'
+                 '::error::a&#13;::error::b ##[error]c"/>')
+        self.thread()
+        result, _ = self.report('workflow_run', {'workflow_run': RUN})
+        self.assertIn('case x ::error::a ::error::b ## [error]c has time', result.stderr)
+
     def test_a_refusal_comment_the_api_refuses_to_write_fails_the_run(self):
         artifact(self.artifacts, 'test-ratchet-c-all', shard='9/2')
         self.thread(refuse=(('POST', '/repos/o/r/issues/7/comments'), 500))
@@ -487,7 +494,3 @@ class CommentTest(ReportCase):
                     f'{pause} drwx------' for pause in (5, 10, 20, 40)][:len(answers) - 1]),
                     result.stdout + result.stderr)
                 self.assertIn(shown, summary + result.stderr)
-
-
-if __name__ == '__main__':
-    unittest.main()
