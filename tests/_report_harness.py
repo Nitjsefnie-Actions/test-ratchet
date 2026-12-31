@@ -22,7 +22,18 @@ THRESHOLDS = '.github/ci-thresholds.json'
 HEAD, OTHER = 'a' * 40, 'b' * 40
 EARLIER, LATER = '2026-11-24T22:14:28Z', '2026-11-24T22:25:47Z'
 LISTED = '/repos/o/r/actions/runs/77/artifacts?per_page=100'
-RUN = {'event': 'pull_request', 'head_sha': HEAD, 'pull_requests': [{'number': 7}]}
+OPEN = ('GET', '/repos/o/r/pulls?head=fork:main&state=open&per_page=100')
+
+
+def holding(*numbers, repo='o/r'):
+    """A workflow_run payload's pull requests."""
+    return [{'number': number, 'base': {'repo': {'url': f'https://api.github.com/repos/{repo}'}}}
+            for number in numbers]
+
+
+RUN = {'event': 'pull_request', 'head_sha': HEAD, 'pull_requests': holding(7)}
+FORK = {**RUN, 'pull_requests': [], 'head_branch': 'main',
+        'head_repository': {'full_name': 'fork/r', 'owner': {'login': 'fork'}}}
 BOT = {'login': 'github-actions[bot]'}
 EVENT = {'pull_request': {'number': 7, 'head': {'sha': HEAD}}}
 TABLE = ('| Language | File | Added | Covered | Missed | Missed lines |\n'
@@ -61,7 +72,7 @@ class ReportCase(unittest.TestCase):
         self.base = rev(self.repo)
         self.artifacts = self.scratch / 'artifacts'
         artifact(self.artifacts, 'test-ratchet-c-all', coverage=COVERAGE, junit=JUNIT)
-        self.api = GitHub(self, {})
+        self.api = GitHub(self, {OPEN: answer([])})
         self.comments = []
 
     def pull(self, number=7, head=HEAD, base=None):

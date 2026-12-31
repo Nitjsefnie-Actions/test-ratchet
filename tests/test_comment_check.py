@@ -1,15 +1,14 @@
 """Input comment-check: a check run on the pull request's head says whether the comment was
 written."""
 import shutil
-import unittest
 
 from _github_double import answer
-from _report_harness import BOT, COVERAGE, EVENT, HEAD, OTHER, RUN, ReportCase, commit, thresholds
+from _report_harness import BOT, COVERAGE, EVENT, FORK, HEAD, OTHER, RUN, ReportCase, commit, \
+    holding, thresholds
 from test_collect import artifact
 from test_ratchet import comment
 
 CHECK, NAME = ('POST', '/repos/o/r/check-runs'), 'coverage comment'
-FORK = {**RUN, 'pull_requests': [], 'head_repository': {'full_name': 'fork/r'}}
 WROTE = ('success', 'commented on pull request #7',
          'The comment on pull request #7 holds the coverage report.')
 
@@ -106,12 +105,12 @@ class CommentCheckTest(ReportCase):
                   " workflow_run payload has no 'pull_requests'`"), 0),
                 ({**FORK, 'head_repository': {}}, None, 'false',
                  ('the pull request lookup failed', f"{failed}`GITHUB_EVENT_PATH: the"
-                  " workflow_run payload has no 'full_name'`"), 0),
-                ({**RUN, 'pull_requests': [{'number': 7}, {'number': 8}]}, None, 'false',
+                  " workflow_run payload has no 'owner'`"), 0),
+                ({**RUN, 'pull_requests': holding(7, 8)}, None, 'false',
                  (many, f'No comment was written: `{many}`'), 0),
-                ({**RUN, 'pull_requests': [{'number': 7}, {'number': 8}]}, None, 'true',
+                ({**RUN, 'pull_requests': holding(7, 8)}, None, 'true',
                  (many, f'No comment was written: `{many}`'), 2),
-                ({**RUN, 'pull_requests': [{'number': 7}, {'number': 8}]},
+                ({**RUN, 'pull_requests': holding(7, 8)},
                  lambda: artifact(self.artifacts, 'test-ratchet-c-all', shard='9/2'), 'false',
                  (many, f'No comment was written: `{many}`'), 0)):
             with self.subTest(written=written, gate=gate):
@@ -163,7 +162,3 @@ class CommentCheckTest(ReportCase):
         result, _, _ = self.action({'comment-check': NAME}, 'workflow_run', {'workflow_run': RUN})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(posted, [check(*WROTE)])
-
-
-if __name__ == '__main__':
-    unittest.main()
