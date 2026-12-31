@@ -59,7 +59,3 @@ class GhioTest(unittest.TestCase):
             ghio.notice('100% done\nnext')
             ghio.warning('a\r\nb')
         self.assertEqual(out.getvalue(), '::notice::100%25 done%0Anext\n::warning::a%0D%0Ab\n')
-
-
-if __name__ == '__main__':
-    unittest.main()

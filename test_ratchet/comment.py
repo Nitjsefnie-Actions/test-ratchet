@@ -288,7 +288,7 @@ def _write(where: Target, body: str, full: str, holds: str) -> Outcome:
     if body is not full:
         ghio.add_summary(full)
     done = f'{"updated the comment" if mine else "commented"} on pull request #{where.number}'
-    print(f'test-ratchet report: {done}')
+    ghio.log(f'test-ratchet report: {done}')
     return Outcome('success', done, f'The comment on pull request #{where.number} holds {holds}.')
 
 

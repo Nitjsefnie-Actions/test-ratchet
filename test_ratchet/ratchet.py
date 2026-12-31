@@ -12,7 +12,7 @@ from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from test_ratchet import ConfigError, collect, ghio, junit, pauses, report, times, wait
+from test_ratchet import ConfigError, collect, ghio, junit, report, times
 
 SUBJECT = 'chore(ratchet): update the test-ratchet records'
 BOT_NAME = 'github-actions[bot]'
@@ -180,12 +180,12 @@ def _git(where: Path, *args: str, data: Optional[bytes] = None,
 def retried(what: str, *args: str, repo: Path,
             env: Optional[Dict[str, str]] = None) -> 'subprocess.CompletedProcess[bytes]':
     """`git <args>` in `repo`, tried again after each pause while it fails."""
-    for pause in pauses():
+    for pause in ghio.pauses():
         done = _git(repo, *args, env=env)
         if not done.returncode or pause is None:
             return done
-        wait(pause, what, done.stderr.decode(errors='replace').strip())
-    raise AssertionError('pauses() ends with None')
+        ghio.wait(pause, what, done.stderr.decode(errors='replace').strip())
+    raise AssertionError('ghio.pauses() ends with None')
 
 
 def _out(done: 'subprocess.CompletedProcess[bytes]') -> str:
@@ -265,21 +265,21 @@ def _push(files: Dict[str, str], branch: str, sha: str, key: str) -> int:
                           f'100644,{blob},{name}', env=env))
             tree = _out(_git(repo, 'write-tree', env=env))
             commit = _out(_git(repo, 'commit-tree', tree, '-p', sha, '-m', SUBJECT, env=env))
-            for pause in pauses():
+            for pause in ghio.pauses():
                 pushed = _git(repo, 'push', '-q', remote, f'{commit}:refs/heads/{branch}',
                               env=env)
                 # A push whose answer was lost can have landed: the tip then is its commit.
                 now = tip() if pushed.returncode else commit
                 if now == commit:
-                    print(f'test-ratchet report: pushed the records commit {commit} to {branch}')
+                    ghio.log(f'test-ratchet report: pushed the records commit {commit} to {branch}')
                     return 0
                 if now != sha:
                     return _moved_past(sha, branch, now)
                 if pause is not None:
-                    wait(pause, f'the records push to {branch}',
-                         pushed.stderr.decode(errors='replace').strip())
-            print(f'test-ratchet report: the records push was refused while {branch} stood still'
-                  f' at {sha}: {pushed.stderr.decode(errors="replace").strip()}', file=sys.stderr)
+                    ghio.wait(pause, f'the records push to {branch}',
+                              pushed.stderr.decode(errors='replace').strip())
+            ghio.log(f'test-ratchet report: the records push was refused while {branch} stood still'
+                     f' at {sha}: {pushed.stderr.decode(errors="replace").strip()}', sys.stderr)
             return 1
         finally:
             agent.terminate()
@@ -296,7 +296,7 @@ def ratchet(result: report.Report, key: str, precision: int) -> int:
     left = [item for cell in sorted({artifact.cell for artifact in result.artifacts})
             for item in collect.left_out(result.artifacts, cell)]
     if left:
-        print('test-ratchet report: records unchanged: ' + '; '.join(left))
+        ghio.log('test-ratchet report: records unchanged: ' + '; '.join(left))
         return 0
     sha = os.environ.get('GITHUB_SHA', '')
     repo = report.repository_root()
